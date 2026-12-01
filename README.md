@@ -64,7 +64,7 @@ Widgeten har en animerad rubrikrad med rullande väderikoner (☀️ 🌤️ �
 | Del | Teknik |
 |-----|--------|
 | Frontend | WordPress (PHP), JavaScript |
-| Backend | Java 27, Spring Boot 4.1.1, Docker — hostad på [Render](https://render.com) |
+| Backend | Java 27, Spring Boot 4.2.0, Docker — hostad på [Render](https://render.com) |
 | Väder | [Open-Meteo](https://open-meteo.com/) — gratis; reserv [MET Norway](https://api.met.no/) (yr.no) |
 | AI | [Groq](https://console.groq.com/) `openai/gpt-oss-120b` (fallback: `qwen/qwen3.6-27b`) — gratis |
 
