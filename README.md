@@ -21,7 +21,7 @@ Widgeten har en animerad rubrikrad med rullande väderikoner (☀️ 🌤️ �
 - **Groq-kvalitet** — system-prompt sätter persona, `temperature: 0.4` för konsistenta svar, `max_tokens: 400` håller svaren koncisa (`reasoning_effort: low` så gpt-oss inte bränner budgeten på reasoning)
 - **Väder-fallback-cache** — Open-Meteo-data cachas per position (~10 km-grid, 90 min TTL); vädret hämtas för grid-punkten så närliggande besökare delar både cache-post och API-anrop; `forecast_hours=12` begränsar timprognosen till det som faktiskt används (Open-Meteo viktar dagsgränsen efter datamängd); vid API-fel (429 eller nätverksfel) hämtas vädret i stället från MET Norway (se nästa punkt), och först om även det fallerar returneras senaste cachat värde oavsett ålder; cache-tak på 500 positioner
 - **Reservkälla MET Norway** (2026-10-05) — Open-Meteos gratisnivå har en dygnskvot **per IP**, och Renders gratistjänster delar utgående IP med andra kunder. Kvoten kan därför ta slut utan att appen själv gjort många anrop (`429 Daily API request limit exceeded`), och då kunde ingen besökare få klädråd resten av dygnet. `MetNorwayService` hämtar då Locationforecast från `api.met.no` (samma data som yr.no; ingen nyckel, ingen dygnskvot, kräver en User-Agent som pekar ut appen) och gör om svaret till **Open-Meteos format**, så att samma `parseResponse` och samma prov gäller för båda källorna. MET svarar bara i UTC och saknar soltider: tidszonen är `Europe/Stockholm` inom Sverige och en longitudzon utomlands, och soluppgång/solnedgång räknas fram med soluppgångsekvationen (midnattssol och polarnatt hanteras). MET Norway har en egen rad i splashen
-- **Regelbaserat + fallback-modell** — om `openai/gpt-oss-120b`-kvoten är slut provas `qwen/qwen3.6-27b` automatiskt; om det också misslyckas genereras ett regelbaserat klädförslag baserat på upplevd temperatur, nederbörd, vindstyrka och mörkertillstånd (8 temperaturintervall, stöd för cykel, regn, snö, åska, reflexer) — alltid ett svar till användaren
+- **Regelbaserat + fallback-modell** — om `openai/gpt-oss-120b`-kvoten är slut provas `qwen/qwen3.8-27b` automatiskt; om det också misslyckas genereras ett regelbaserat klädförslag baserat på upplevd temperatur, nederbörd, vindstyrka och mörkertillstånd (8 temperaturintervall, stöd för cykel, regn, snö, åska, reflexer) — alltid ett svar till användaren
 - **Felhantering** — Groq 429 ger svensk feltext med retry-tid ("Försök igen om X minuter"), stilad felruta i widgeten
 - **Färdmedel** — alla åtta alternativ (Buss, Tåg, Spårvagn, Tunnelbana, Cykel, Bil, Gång, Flyg) har specifik kontext för AI:n — flyget t.ex. bil/taxi till flygplatsen, varm terminal men sval kabin
 - **UV-index** — visas i väderkortet och skickas till AI:n vid UV ≥ 3, ger råd om solskydd och solhatt
@@ -66,7 +66,7 @@ Widgeten har en animerad rubrikrad med rullande väderikoner (☀️ 🌤️ �
 | Frontend | WordPress (PHP), JavaScript |
 | Backend | Java 27, Spring Boot 4.2.0, Docker — hostad på [Render](https://render.com) |
 | Väder | [Open-Meteo](https://open-meteo.com/) — gratis; reserv [MET Norway](https://api.met.no/) (yr.no) |
-| AI | [Groq](https://console.groq.com/) `openai/gpt-oss-120b` (fallback: `qwen/qwen3.6-27b`) — gratis |
+| AI | [Groq](https://console.groq.com/) `openai/gpt-oss-120b` (fallback: `qwen/qwen3.8-27b`) — gratis |
 
 > **Java 27 sedan 2026-09-22** (GA 15 september). Provat på riktigt innan det byttes: ren ombyggnad på JDK 27+35, klassfilsversion **71** och gröna tester — varken Mockito eller Byte Buddy behövde röras.
 >
