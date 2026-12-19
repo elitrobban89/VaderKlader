@@ -131,6 +131,8 @@ Projektkort i WordPress-footern finns i `wordpress/footer-projektkort.html`. Kli
 
 ## Driftsättning
 
+**Startcache sedan 2026-12-19:** när imagen byggs startas appen en gång, och Javas startcache (`app.aot`, JEP 514) sparas i den. Där ligger klasserna redan inlästa och länkade, ett arbete som Java annars gör om vid varje start. Tjänsten vaknar då på 14 sekunder i stället för 48, uppmätt lokalt med 0,1 processorkärna. JVM-flaggorna i Dockerfilen måste vara desamma när cachen spelas in och när appen körs. Statiska filer skickas med `Cache-Control: no-cache`, så att besökare får ny JavaScript direkt efter en deploy.
+
 UptimeRobot pingar backenden var 5:e minut för att förhindra att Render-tjänsten somnar:
 ```
 https://vaderklader-1.onrender.com/api/health
