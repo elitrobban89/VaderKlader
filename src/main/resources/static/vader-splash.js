@@ -721,6 +721,15 @@
 
   function boot() { if (shouldShow()) run(); }
 
+  // Färdmedelsvalet i 3D laddas härifrån, så att WordPress-pluginet inte behöver laddas upp på nytt.
+  (function () {
+    var eget = document.currentScript && document.currentScript.src;
+    if (!eget) return;
+    var s = document.createElement('script');
+    s.src = new URL('vader-fardval.js', eget).href;
+    document.head.appendChild(s);
+  })();
+
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
 })();

@@ -1,0 +1,487 @@
+/* Färdmedelsvalet i 3D (Väder & Kläder)
+ * (c) 2026 Robert Andersson Kopler. Alla rättigheter förbehållna.
+ *
+ * WordPress-pluginet ritar åtta vanliga knappar. Den här filen laddas av vader-splash.js,
+ * alltså från Spring-appen, och gör om dem till kort med varsin liten 3D-modell. Samma modell
+ * kör sedan i väntescenen medan klädförslaget hämtas. Knapparna är fortfarande pluginets egna:
+ * samma onclick, samma tangentbordsordning. Utan WebGL står emojin kvar på kortet.
+ *
+ * Modellerna byggs av enkla former i kod, så det finns inga modellfiler att ladda ned.
+ */
+(function () {
+  'use strict';
+  if (window.vkFardval) return;
+  window.vkFardval = true;
+
+  var THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js';
+  var VAL = {
+    'buss':       { namn: 'Buss',       emoji: '🚌', f: '#42a5f5', mark: 'vag' },
+    'tåg':        { namn: 'Tåg',        emoji: '🚆', f: '#ffa726', mark: 'rals' },
+    'spårvagn':   { namn: 'Spårvagn',   emoji: '🚋', f: '#38bdf8', mark: 'gaturals' },
+    'tunnelbana': { namn: 'Tunnelbana', emoji: '🚇', f: '#ef5350', mark: 'tunnel' },
+    'cykel':      { namn: 'Cykel',      emoji: '🚲', f: '#5eead4', mark: 'cykelvag' },
+    'bil':        { namn: 'Bil',        emoji: '🚗', f: '#f472b6', mark: 'vag' },
+    'gång':       { namn: 'Gång',       emoji: '🚶', f: '#86efac', mark: 'gras' },
+    'flyg':       { namn: 'Flyg',       emoji: '✈️', f: '#818cf8', mark: 'himmel' }
+  };
+  var lugnt = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var laddad = null;
+
+  function laddaThree() {
+    return laddad || (laddad = import(THREE_URL).catch(function (e) { laddad = null; throw e; }));
+  }
+
+  // ─── Modellerna ────────────────────────────────────────────────────────────────
+  // Alla kör åt +x och står på y = 0. Längden är runt 2,4 så att korten väger lika.
+  function verkstad(T) {
+    function mat(farg, o) {
+      o = o || {};
+      return new T.MeshStandardMaterial({ color: farg, roughness: o.r == null ? .42 : o.r, metalness: o.m || .08,
+        emissive: o.e || 0x000000, emissiveIntensity: o.ei || 1, transparent: !!o.a, opacity: o.a || 1, side: o.s || T.FrontSide });
+    }
+    var GLAS = mat('#16273f', { r: .12, m: .55 }), GUMMI = mat('#15181f', { r: .9 }), STAL = mat('#c9d3e0', { r: .3, m: .7 }),
+        VIT = mat('#f4f7fc'), LJUS = mat('#fff6d8', { e: '#ffe9a8', ei: 1.5 }), BAK = mat('#ff4d4d', { e: '#ff2a2a', ei: .9 }), MORK = mat('#2a3344', { r: .7 });
+
+    function lagg(g, geo, m, x, y, z, rx, ry, rz) {
+      var n = new T.Mesh(geo, m);
+      n.position.set(x || 0, y || 0, z || 0);
+      n.rotation.set(rx || 0, ry || 0, rz || 0);
+      g.add(n);
+      return n;
+    }
+    // En sidoprofil [[x, y], …] som får bredd och rundade kanter
+    function profil(p, bredd, rund) {
+      var s = new T.Shape();
+      p.forEach(function (q, i) {
+        if (!i) return s.moveTo(q[0], q[1]);
+        if (q.length === 4) s.quadraticCurveTo(q[0], q[1], q[2], q[3]); else s.lineTo(q[0], q[1]);
+      });
+      var b = rund || .05, g = new T.ExtrudeGeometry(s, { depth: bredd - 2 * b, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelSegments: 3, curveSegments: 8 });
+      g.translate(0, 0, -(bredd - 2 * b) / 2);
+      return g;
+    }
+    function lada(l, h, b, r) {
+      r = r || .05;
+      var x = l / 2 - r, y = h / 2 - r;
+      return profil([[-x, -y], [x, -y], [x, y], [-x, y]], b, r);
+    }
+    function hjul(g, lista, x, r, z, bredd) {
+      [-z, z].forEach(function (zz) {
+        var h = new T.Group();
+        lagg(h, new T.CylinderGeometry(r, r, bredd, 22), GUMMI, 0, 0, 0, Math.PI / 2);
+        lagg(h, new T.CylinderGeometry(r * .58, r * .58, bredd + .02, 5), STAL, 0, 0, 0, Math.PI / 2);
+        h.position.set(x, r, zz);
+        g.add(h);
+        lista.push(h);
+      });
+    }
+    function snurra(lista) { return function (t) { lista.forEach(function (h) { h.rotation.z = -t * 7; }); }; }
+    function fonsterrad(g, fran, till, antal, y, h, z, m) {
+      var steg = (till - fran) / antal;
+      for (var i = 0; i < antal; i++) [-z, z].forEach(function (zz) {
+        lagg(g, new T.BoxGeometry(steg * .82, h, .02), m || GLAS, fran + steg * (i + .5), y, zz);
+      });
+    }
+
+    var bygg = {
+      'buss': function (f) {
+        var g = new T.Group(), hj = [], kar = mat(f);
+        lagg(g, lada(2.5, .98, .84, .08), kar, 0, .72);
+        lagg(g, lada(2.42, .16, .8, .05), VIT, 0, 1.25);
+        fonsterrad(g, -1.12, .82, 5, .9, .4, .425);
+        lagg(g, new T.BoxGeometry(.03, .56, .7), GLAS, 1.245, .86, 0);
+        lagg(g, new T.BoxGeometry(.3, .72, .02), GLAS, 1.0, .68, .43);      // dörren
+        lagg(g, new T.BoxGeometry(.04, .13, .5), LJUS, 1.245, 1.2, 0);      // linjeskylten
+        [-.29, .29].forEach(function (z) {
+          lagg(g, new T.BoxGeometry(.04, .09, .16), LJUS, 1.25, .42, z);
+          lagg(g, new T.BoxGeometry(.04, .14, .1), BAK, -1.25, .46, z);
+        });
+        hjul(g, hj, -.72, .2, .38, .13); hjul(g, hj, .68, .2, .38, .13);
+        return { g: g, kor: snurra(hj), gupp: .016 };
+      },
+      'tåg': function (f) {
+        var g = new T.Group(), kar = mat('#eef2f8'), rand = mat(f);
+        // Nosen är låg och lång, som på ett snabbtåg
+        lagg(g, profil([[-1.5, .2], [1.35, .2], [1.62, .24, 1.5, .4], [1.2, .92, .66, 1.02], [-1.5, 1.02]], .78, .07), kar, -.05);
+        // Vindrutan följer nosens kurva, en aning utanpå karossen
+        function nos(p, ut) {
+          var q = 1 - p, x = q * q * 1.5 + 2 * q * p * 1.2 + p * p * .66, y = q * q * .4 + 2 * q * p * .92 + p * p * 1.02,
+              dx = 2 * q * -.3 + 2 * p * -.54, dy = 2 * q * .52 + 2 * p * .1, d = Math.hypot(dx, dy);
+          return [x - .05 + dy / d * ut, y - dx / d * ut];
+        }
+        var ruta = [], inre = [];
+        for (var i = 0; i <= 8; i++) { ruta.push(nos(.34 + i * .05, .06)); inre.unshift(nos(.34 + i * .05, -.02)); }
+        lagg(g, profil(ruta.concat(inre), .6, .03), GLAS);
+        lagg(g, new T.BoxGeometry(2.2, .1, .8), rand, -.42, .42);
+        fonsterrad(g, -1.48, .5, 7, .76, .24, .4);
+        lagg(g, new T.BoxGeometry(2.7, .16, .56), MORK, -.12, .14);
+        lagg(g, new T.BoxGeometry(.5, .05, .4), STAL, -.8, 1.12);
+        lagg(g, new T.BoxGeometry(.03, .34, .03), STAL, -.72, 1.25, 0, 0, 0, .6);
+        lagg(g, new T.BoxGeometry(.04, .03, .6), STAL, -.82, 1.39);
+        [-.24, .24].forEach(function (z) { lagg(g, new T.SphereGeometry(.055, 10, 8), LJUS, 1.47, .5, z); });
+        return { g: g, kor: function () {}, gupp: .006 };
+      },
+      'spårvagn': function (f) {
+        var g = new T.Group(), kar = mat(f);
+        [-.68, .68].forEach(function (x) {
+          lagg(g, lada(1.24, .6, .74, .06), kar, x, .5);
+          lagg(g, lada(1.24, .46, .72, .07), VIT, x, .98);
+        });
+        lagg(g, new T.BoxGeometry(.14, .86, .6), MORK, 0, .7);              // dragspelet
+        fonsterrad(g, -1.24, -.14, 3, .92, .3, .375); fonsterrad(g, .14, 1.1, 3, .92, .3, .375);
+        lagg(g, new T.BoxGeometry(.03, .44, .58), GLAS, 1.305, .92);
+        lagg(g, new T.BoxGeometry(.03, .1, .36), LJUS, 1.31, 1.17);
+        lagg(g, new T.BoxGeometry(2.2, .14, .5), MORK, 0, .14);
+        // Strömavtagaren: två armar i vinkel upp till ledningen
+        lagg(g, new T.BoxGeometry(.5, .025, .025), STAL, -.5, 1.34, 0, 0, 0, .6);
+        lagg(g, new T.BoxGeometry(.5, .025, .025), STAL, -.5, 1.6, 0, 0, 0, -.6);
+        lagg(g, new T.BoxGeometry(.04, .025, .56), STAL, -.7, 1.74);
+        lagg(g, new T.BoxGeometry(5, .015, .015), STAL, 0, 1.76);
+        [-.24, .24].forEach(function (z) { lagg(g, new T.BoxGeometry(.03, .08, .12), LJUS, 1.31, .42, z); });
+        return { g: g, kor: function () {}, gupp: .008 };
+      },
+      'tunnelbana': function (f) {
+        var g = new T.Group(), kar = mat('#dfe6ef', { r: .28, m: .45 }), rand = mat(f);
+        lagg(g, lada(2.5, .92, .84, .1), kar, 0, .68);
+        lagg(g, new T.BoxGeometry(2.42, .13, .86), rand, 0, .4);
+        fonsterrad(g, -1.14, 1.1, 6, .86, .3, .425);
+        [-.62, .45].forEach(function (x) { [-.43, .43].forEach(function (z) { lagg(g, new T.BoxGeometry(.3, .66, .02), rand, x, .62, z); }); });
+        lagg(g, new T.BoxGeometry(.03, .42, .7), GLAS, 1.25, .86);
+        lagg(g, new T.BoxGeometry(.04, .12, .34), LJUS, 1.25, 1.06);
+        lagg(g, new T.BoxGeometry(2.1, .14, .5), MORK, 0, .15);
+        [-.28, .28].forEach(function (z) { lagg(g, new T.CylinderGeometry(.06, .06, .04, 14), LJUS, 1.255, .44, z, 0, 0, Math.PI / 2); });
+        return { g: g, kor: function () {}, gupp: .008 };
+      },
+      'bil': function (f) {
+        var g = new T.Group(), hj = [], lack = mat(f, { r: .22, m: .25 });
+        lagg(g, profil([[-1.16, .3], [1.14, .3], [1.22, .34, 1.2, .5], [1.1, .66, .72, .7], [-1.1, .74], [-1.22, .6, -1.16, .3]], .92, .07), lack);
+        lagg(g, profil([[-.98, .72], [.66, .7], [.36, 1.02, .06, 1.1], [-.5, 1.12], [-.84, 1.06, -.98, .72]], .74, .06), GLAS);
+        lagg(g, lada(.86, .05, .72, .02), lack, -.24, 1.17);
+        [-.32, .32].forEach(function (z) {
+          lagg(g, new T.BoxGeometry(.06, .08, .2), LJUS, 1.25, .5, z);
+          lagg(g, new T.BoxGeometry(.05, .07, .22), BAK, -1.2, .6, z);
+          lagg(g, new T.BoxGeometry(.1, .07, .1), lack, .46, .8, z * 1.6);
+        });
+        lagg(g, new T.BoxGeometry(2.1, .12, .84), MORK, 0, .26);
+        hjul(g, hj, -.72, .23, .42, .15); hjul(g, hj, .74, .23, .42, .15);
+        return { g: g, kor: snurra(hj), gupp: .012 };
+      },
+      'cykel': function (f) {
+        var g = new T.Group(), ram = mat(f, { r: .25, m: .3 }), hj = [], R = .46;
+        function ror(a, b, r, m) {
+          var d = new T.Vector3(b[0] - a[0], b[1] - a[1], (b[2] || 0) - (a[2] || 0)), n = lagg(g, new T.CylinderGeometry(r, r, d.length(), 10), m);
+          n.position.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, ((a[2] || 0) + (b[2] || 0)) / 2);
+          n.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), d.normalize());
+        }
+        [-.72, .72].forEach(function (x) {
+          var h = new T.Group();
+          lagg(h, new T.TorusGeometry(R, .045, 10, 34), GUMMI);
+          lagg(h, new T.TorusGeometry(R - .055, .018, 8, 34), STAL);
+          for (var i = 0; i < 6; i++) lagg(h, new T.CylinderGeometry(.007, .007, R * 1.85, 5), STAL, 0, 0, 0, 0, 0, i * Math.PI / 6);
+          lagg(h, new T.CylinderGeometry(.05, .05, .13, 12), STAL, 0, 0, 0, Math.PI / 2);
+          h.position.set(x, R + .045, 0); g.add(h); hj.push(h);
+        });
+        var bak = [-.72, .5], vev = [-.12, .42], sadel = [-.3, 1.06], styr = [.48, 1.08], fram = [.72, .5];
+        ror(bak, vev, .03, ram); ror(bak, sadel, .026, ram); ror(vev, sadel, .038, ram); ror(sadel, styr, .038, ram);
+        ror(vev, styr, .042, ram); ror(styr, fram, .032, ram); ror(sadel, [-.34, 1.2], .022, STAL); ror(styr, [.45, 1.26], .024, STAL);
+        lagg(g, lada(.36, .08, .18, .035), MORK, -.35, 1.23);
+        ror([.45, 1.26, -.28], [.45, 1.26, .28], .024, STAL);
+        [-.28, .28].forEach(function (z) { ror([.45, 1.26, z], [.3, 1.24, z], .032, GUMMI); });
+        lagg(g, new T.SphereGeometry(.055, 12, 8), LJUS, .62, 1.06);
+        var pedal = new T.Group();
+        lagg(pedal, new T.TorusGeometry(.12, .02, 8, 20), STAL, 0, 0, .05);
+        lagg(pedal, new T.BoxGeometry(.035, .2, .03), STAL, 0, -.1, .1); lagg(pedal, new T.BoxGeometry(.035, .2, .03), STAL, 0, .1, -.1);
+        lagg(pedal, new T.BoxGeometry(.16, .035, .12), GUMMI, 0, -.2, .17); lagg(pedal, new T.BoxGeometry(.16, .035, .12), GUMMI, 0, .2, -.17);
+        pedal.position.set(vev[0], vev[1], 0); g.add(pedal);
+        return { g: g, kor: function (t) { hj.forEach(function (h) { h.rotation.z = -t * 4.5; }); pedal.rotation.z = -t * 2.4; }, gupp: .01 };
+      },
+      'gång': function (f) {
+        var g = new T.Group(), kropp = new T.Group(), jacka = mat(f), hud = mat('#f1c7a3', { r: .7 }), byx = mat('#31456b', { r: .8 }), har = mat('#4a3426', { r: .9 });
+        function lem(m, l, r, y, z, fot) {
+          var led = new T.Group(), ned = new T.Group(), h = l / 2;
+          lagg(led, new T.CapsuleGeometry(r, h - r, 5, 12), m, 0, -h / 2, 0);
+          lagg(ned, new T.CapsuleGeometry(r * .9, h - r, 5, 12), m, 0, -h / 2, 0);
+          if (fot) lagg(ned, lada(.28, .11, .15, .045), VIT, .06, -h - .02, 0); else lagg(ned, new T.SphereGeometry(r * 1.02, 10, 8), hud, 0, -h, 0);
+          ned.position.y = -h; led.add(ned); led.position.set(0, y, z); kropp.add(led);
+          return [led, ned];
+        }
+        lagg(kropp, new T.CapsuleGeometry(.21, .34, 6, 18), jacka, 0, 1.06, 0);
+        lagg(kropp, new T.TorusGeometry(.13, .055, 8, 18), mat('#ffb74d'), 0, 1.37, 0, Math.PI / 2);      // halsduken
+        lagg(kropp, new T.SphereGeometry(.175, 20, 16), hud, .01, 1.57, 0);
+        lagg(kropp, new T.SphereGeometry(.188, 20, 12, 0, Math.PI * 2, 0, Math.PI * .5), har, -.015, 1.6, 0, 0, 0, .25);
+        lagg(kropp, lada(.2, .4, .3, .05), mat('#ff8a65'), -.25, 1.1, 0);                                  // ryggsäcken
+        var bv = lem(byx, .74, .095, .8, -.11, true), bh = lem(byx, .74, .095, .8, .11, true),
+            av = lem(jacka, .58, .068, 1.28, -.25), ah = lem(jacka, .58, .068, 1.28, .25);
+        g.add(kropp); g.scale.setScalar(.98);
+        return { g: g, kor: function (t) {
+          var s = Math.sin(t * 4.2), c = Math.cos(t * 4.2);
+          bv[0].rotation.z = s * .55; bh[0].rotation.z = -s * .55;
+          bv[1].rotation.z = -Math.max(0, c) * .75; bh[1].rotation.z = -Math.max(0, -c) * .75;
+          av[0].rotation.z = -s * .5; ah[0].rotation.z = s * .5; av[1].rotation.z = ah[1].rotation.z = .5;
+          kropp.position.y = Math.abs(c) * .035;
+        }, gupp: 0 };
+      },
+      'flyg': function (f) {
+        var g = new T.Group(), plan = new T.Group(), rand = mat(f), d = 2;
+        function vinge(p, tjock, m, x, y, z, spegel, sta) {
+          var s = new T.Shape(); p.forEach(function (q, i) { i ? s.lineTo(q[0], q[1]) : s.moveTo(q[0], q[1]); });
+          var geo = new T.ExtrudeGeometry(s, { depth: tjock, bevelEnabled: true, bevelSize: .015, bevelThickness: .015, bevelSegments: 2 });
+          var n = lagg(plan, geo, m, x, y, z, sta ? 0 : Math.PI / 2);
+          if (spegel) n.scale.y = -1;
+          n.material.side = d;
+        }
+        lagg(plan, new T.CapsuleGeometry(.235, 1.75, 10, 24), VIT, 0, 0, 0, 0, 0, Math.PI / 2);
+        lagg(plan, new T.ConeGeometry(.225, .6, 24), VIT, -1.12, .035, 0, 0, 0, Math.PI / 2);
+        lagg(plan, profil([[.92, .06], [1.06, .07], [.98, .16, .9, .17]], .24, .03), GLAS);
+        for (var i = 0; i < 9; i++) [-1, 1].forEach(function (z) { lagg(plan, new T.BoxGeometry(.075, .08, .02), GLAS, -.72 + i * .18, .06, z * .229); });
+        [false, true].forEach(function (sp) {
+          vinge([[.34, .12], [-.3, 1.28], [-.52, 1.28], [-.22, .12]], .035, VIT, 0, -.04, 0, sp);
+          vinge([[-1.05, .05], [-1.34, .5], [-1.48, .5], [-1.36, .05]], .028, rand, 0, .1, 0, sp);
+          var z = sp ? -.5 : .5;
+          lagg(plan, new T.CylinderGeometry(.095, .075, .34, 18), rand, .16, -.17, z, 0, 0, -Math.PI / 2);
+          lagg(plan, new T.CylinderGeometry(.075, .075, .02, 18), MORK, .335, -.17, z, 0, 0, -Math.PI / 2);
+        });
+        vinge([[-.92, .12], [-1.26, .74], [-1.5, .74], [-1.4, .1]], .04, rand, 0, 0, -.02, false, true);
+        plan.position.y = .98; plan.rotation.z = .14; plan.scale.setScalar(.98); g.add(plan);
+        return { g: g, kor: function (t) { plan.rotation.x = Math.sin(t * .9) * .16; plan.position.y = .98 + Math.sin(t * 1.3) * .06; }, gupp: 0 };
+      }
+    };
+
+    // ─── Marken: en bit av vägen, rälsen eller himlen som rullar bakåt ────────────
+    function mark(typ, farg) {
+      var g = new T.Group(), rullar = [], L = 3.6, B = 1.9;
+      function platta(m, b, y, h) { return lagg(g, lada(L, h || .14, b || B, .05), m, 0, y == null ? -.08 : y, 0); }
+      // Något som upprepas längs vägen, växer fram vid kanten och krymper bort vid den andra
+      function rad(antal, gor) {
+        for (var i = 0; i < antal; i++) { var d = gor(i); d.userData.p = i / antal; g.add(d); rullar.push(d); }
+      }
+      function sak(geo, m, y, z) { var n = new T.Mesh(geo, m), h = new T.Group(); n.position.set(0, y, z || 0); h.add(n); return h; }
+      var asfalt = mat('#3a4353', { r: .95 }), gras = mat('#3f8f5b', { r: 1 }), streck = mat('#ffe08a', { r: .8 });
+      function trad(z) {
+        var h = new T.Group();
+        lagg(h, new T.CylinderGeometry(.035, .05, .28, 8), mat('#7a5536', { r: 1 }), 0, .14, z);
+        lagg(h, new T.ConeGeometry(.22, .42, 9), gras, 0, .46, z); lagg(h, new T.ConeGeometry(.16, .34, 9), mat('#55ab70', { r: 1 }), 0, .7, z);
+        return h;
+      }
+      function lampa(z) {
+        var h = new T.Group();
+        lagg(h, new T.CylinderGeometry(.018, .026, 1.15, 8), STAL, 0, .57, z); lagg(h, new T.BoxGeometry(.04, .03, .34), STAL, 0, 1.15, z + .15);
+        lagg(h, new T.SphereGeometry(.06, 10, 8), LJUS, 0, 1.12, z + .3);
+        return h;
+      }
+      function rals(y) { [-.3, .3].forEach(function (z) { lagg(g, new T.BoxGeometry(L - .1, .05, .05), STAL, 0, y, z); }); }
+      if (typ === 'vag') {
+        platta(asfalt); rad(5, function () { return sak(new T.BoxGeometry(.36, .012, .06), streck, 0, .7); }); rad(2, function () { return lampa(-.84); });
+      } else if (typ === 'rals' || typ === 'tunnel') {
+        platta(mat(typ === 'rals' ? '#6b6258' : '#343b4a', { r: 1 })); rad(11, function () { return sak(new T.BoxGeometry(.12, .05, .9), mat(typ === 'rals' ? '#7a5a40' : '#566074', { r: 1 }), .01); }); rals(.055);
+        if (typ === 'rals') rad(3, function (i) { return trad(i % 2 ? -.84 : -.8); });
+        else {                                                   // tunnelns valv, öppet mot betraktaren
+          rad(4, function () { return sak(new T.TorusGeometry(1, .035, 8, 26, Math.PI * .5), mat('#8d99b3', { r: .6 }), .42).rotateY(Math.PI / 2); });
+          [[.06, .5], [.28, .8], [.5, 1]].forEach(function (a, i) {       // ledningar och ljuslist längs valvet
+            var v = a[0] * Math.PI;
+            lagg(g, new T.BoxGeometry(L - .2, .03, .03), i === 1 ? LJUS : mat(farg), 0, .42 + Math.sin(v), -Math.cos(v));
+          });
+        }
+      } else if (typ === 'gaturals') {
+        platta(mat('#4b5568', { r: 1 })); rad(6, function () { return sak(new T.BoxGeometry(.03, .01, 1.8), mat('#5d6880', { r: 1 }), 0); }); rals(0); rad(2, function () { return lampa(-.84); });
+      } else if (typ === 'cykelvag') {
+        platta(gras); lagg(g, new T.BoxGeometry(L - .12, .02, 1.05), mat('#a4553f', { r: 1 }), 0, 0, 0); rad(4, function () { return sak(new T.BoxGeometry(.3, .012, .05), VIT, .015, .4); }); rad(3, function (i) { return trad(i % 2 ? -.8 : -.72); });
+      } else if (typ === 'gras') {
+        platta(gras); rad(7, function (i) { return sak(new T.CylinderGeometry(.15, .17, .04, 10), mat('#a9b3bf', { r: 1 }), .005, i % 2 ? .13 : -.13); }); rad(3, function (i) { return trad(i % 2 ? -.8 : -.7); });
+        rad(5, function (i) { return sak(new T.SphereGeometry(.045, 8, 6), mat(['#ffd54f', '#f48fb1', '#ffffff'][i % 3]), .05, .62 + (i % 2) * .16); });
+      } else {
+        var moln = mat('#ffffff', { r: 1, e: '#9fb8ff', ei: .18 });
+        [[0, -.1, -.7, 1.15], [.33, .05, .75, .9], [.62, -.05, -.2, 1.3], [.85, .25, .95, .7]].forEach(function (c) {
+          var h = new T.Group();
+          [[0, 0, .24], [.25, -.04, .18], [-.26, -.05, .17], [.08, .1, .17]].forEach(function (b) { lagg(h, new T.SphereGeometry(b[2] * c[3], 14, 10), moln, b[0] * c[3], c[1] + b[1], c[2]); });
+          h.userData.p = c[0]; g.add(h); rullar.push(h);
+        });
+      }
+      return { g: g, rulla: function (t) {
+        rullar.forEach(function (d) {
+          var p = (d.userData.p + 1e3 - t * .24) % 1, kant = Math.min(p, 1 - p) * 9;
+          d.position.x = (p - .5) * (L - .3); d.scale.setScalar(Math.max(.001, Math.min(1, kant)));
+        });
+      } };
+    }
+
+    function skugga() {
+      var c = document.createElement('canvas'); c.width = c.height = 64;
+      var x = c.getContext('2d'), r = x.createRadialGradient(32, 32, 4, 32, 32, 32);
+      r.addColorStop(0, 'rgba(0,0,0,.6)'); r.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = r; x.fillRect(0, 0, 64, 64);
+      return new T.MeshBasicMaterial({ map: new T.CanvasTexture(c), transparent: true, depthWrite: false });
+    }
+    var skuggmat = null;
+
+    /** En färdig liten scen för ett färdmedel: modell, mark, ljus och kamera. */
+    return function (namn) {
+      var v = VAL[namn], s = new T.Scene(), vrid = new T.Group(), m = bygg[namn](v.f), k = mark(v.mark, v.f);
+      s.add(new T.HemisphereLight('#dcebff', '#3a3550', 1.9));
+      var sol = new T.DirectionalLight('#fff3dc', 2.6); sol.position.set(2.2, 5, 5.5); s.add(sol);
+      var fram = new T.DirectionalLight('#ffffff', 1.1); fram.position.set(-1.5, 1, 6); s.add(fram);
+      var kant = new T.DirectionalLight(v.f, 1.8); kant.position.set(-4, 2.5, -3); s.add(kant);
+      vrid.add(m.g); vrid.add(k.g);
+      if (v.mark !== 'himmel') {
+        skuggmat = skuggmat || skugga();
+        var sk = new T.Mesh(new T.PlaneGeometry(namn === 'gång' ? 1 : 3, namn === 'cykel' || namn === 'gång' ? .7 : 1.5), skuggmat);
+        sk.rotation.x = -Math.PI / 2; sk.position.y = .035; vrid.add(sk);
+      }
+      vrid.position.y = -.62; s.add(vrid);
+      var kam = new T.PerspectiveCamera(27, 1, .1, 40);
+      return { scen: s, kam: kam, vag: 0, fart: 1, lx: 0, ly: 0, tx: 0, ty: 0,
+        rita: function (dt, t, bredd, hojd, fokus) {
+          this.fart += ((fokus ? 2.6 : 1) - this.fart) * Math.min(1, dt * 5);
+          this.vag += dt * this.fart;
+          this.lx += (this.tx - this.lx) * Math.min(1, dt * 7); this.ly += (this.ty - this.ly) * Math.min(1, dt * 7);
+          m.kor(this.vag); k.rulla(this.vag);
+          m.g.position.y = m.gupp * Math.sin(this.vag * 11);
+          vrid.rotation.y = -.62 + Math.sin(t * .55 + v.namn.length) * .13 + this.lx * .55;
+          vrid.rotation.x = this.ly * .18;
+          kam.aspect = bredd / hojd;
+          // Hela modellen ska få plats på bredden även när kortet är smalt
+          var av = Math.max(bredd > 240 ? 7.5 : 5.9, 8.1 / kam.aspect);
+          kam.position.set(0, av * .36, av); kam.lookAt(0, .02, 0); kam.updateProjectionMatrix();
+        } };
+    };
+  }
+
+  // ─── Ritaren: en enda duk över alla korten, så att telefonen bara har en WebGL-yta ──
+  function ritare(T, vard, rutor) {
+    var r = new T.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' }), duk = r.domElement, forra = 0, hast = 0, synlig = true;
+    duk.className = 'vkf-duk'; duk.setAttribute('aria-hidden', 'true');
+    r.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    vard.appendChild(duk);
+    function storlek() {
+      var b = vard.clientWidth, h = vard.clientHeight;
+      if (b && h && (duk.clientWidth !== b || duk.clientHeight !== h)) r.setSize(b, h);
+      return b && h;
+    }
+    function bild(nu) {
+      hast = 0;
+      if (!duk.isConnected) return r.dispose();
+      if (!synlig || document.hidden || !storlek()) return;         // startas igen av lyssnarna nedan
+      var dt = Math.min(.05, (nu - (forra || nu)) / 1000), vr = vard.getBoundingClientRect(); forra = nu;
+      r.setScissorTest(false); r.clear(); r.setScissorTest(true);
+      rutor.forEach(function (q) {
+        var k = q.el.getBoundingClientRect(), x = k.left - vr.left, y = vr.bottom - k.bottom;
+        if (!k.width) return;
+        r.setViewport(x, y, k.width, k.height); r.setScissor(x, y, k.width, k.height);
+        q.scen.rita(lugnt ? 0 : dt, lugnt ? 1 : nu / 1000, k.width, k.height, q.fokus && q.fokus());
+        r.render(q.scen.scen, q.scen.kam);
+      });
+      if (!lugnt) starta();
+    }
+    function starta() { if (!hast) hast = requestAnimationFrame(bild); }
+    function ater() { forra = 0; starta(); }
+    new IntersectionObserver(function (e) { synlig = e[e.length - 1].isIntersecting; if (synlig) ater(); }, { rootMargin: '60px' }).observe(vard);
+    if (window.ResizeObserver) new ResizeObserver(ater).observe(vard);
+    document.addEventListener('visibilitychange', ater);
+    starta();
+    return { starta: ater };
+  }
+
+  // ─── Korten ────────────────────────────────────────────────────────────────────
+  function gorKort(steg) {
+    var knappar = [].slice.call(steg.querySelectorAll('button[onclick*="_select"]')), rutor = [];
+    if (!knappar.length || steg.classList.contains('vkf')) return;
+    var galler = knappar[0].parentNode;
+    steg.classList.add('vkf'); galler.removeAttribute('style'); galler.className = 'vkf-galler';
+    var rubrik = steg.querySelector('p'); if (rubrik) { rubrik.removeAttribute('style'); rubrik.className = 'vkf-rubrik'; }
+    knappar.forEach(function (b, i) {
+      var namn = (b.getAttribute('onclick').match(/\('([^']+)'\)\s*;?\s*$/) || [])[1], v = VAL[namn];
+      if (!v) return;
+      b.type = 'button'; b.removeAttribute('style'); b.className = 'vkf-kort';
+      b.style.setProperty('--f', v.f); b.style.setProperty('--i', i);
+      b.innerHTML = '<span class="vkf-scen"><span class="vkf-emoji" aria-hidden="true"></span></span><span class="vkf-namn"></span>';
+      b.querySelector('.vkf-emoji').textContent = v.emoji; b.querySelector('.vkf-namn').textContent = v.namn;
+      rutor.push({ namn: namn, kort: b, el: b.querySelector('.vkf-scen'), fokus: function () { return b.matches(':hover, :focus-visible, :active'); } });
+      if (!lugnt && window.matchMedia && matchMedia('(hover: hover)').matches) {
+        var ruta = rutor[rutor.length - 1];
+        b.addEventListener('pointermove', function (e) {
+          var k = b.getBoundingClientRect(), x = (e.clientX - k.left) / k.width - .5, y = (e.clientY - k.top) / k.height - .5;
+          b.style.setProperty('--ry', (x * 14).toFixed(1) + 'deg'); b.style.setProperty('--rx', (-y * 12).toFixed(1) + 'deg');
+          if (ruta.scen) { ruta.scen.tx = x; ruta.scen.ty = y; }
+        });
+        b.addEventListener('pointerleave', function () {
+          b.style.removeProperty('--ry'); b.style.removeProperty('--rx');
+          if (ruta.scen) ruta.scen.tx = ruta.scen.ty = 0;
+        });
+      }
+    });
+
+    // 3D-biblioteket hämtas först när besökaren är på väg till valet
+    var startat = false;
+    function tand() {
+      if (startat) return; startat = true;
+      laddaThree().then(function (T) {
+        var bygg = verkstad(T);
+        rutor.forEach(function (q) { q.scen = bygg(q.namn); });
+        ritare(T, galler, rutor);
+        galler.classList.add('vkf-tand');
+        vantescen(steg, T, bygg);
+      }).catch(function () { startat = false; });                   // emojin står kvar
+    }
+    var start = document.getElementById(steg.id.replace('step-transport', 'step-start'));
+    if (start) start.addEventListener('click', tand);
+    new IntersectionObserver(function (e, o) { if (e[e.length - 1].isIntersecting) { o.disconnect(); tand(); } }).observe(steg);
+  }
+
+  // Väntescenen: pluginet byter innehåll i rutan vid varje val, så vi tittar efter det
+  function vantescen(steg, T, bygg) {
+    var ruta = document.getElementById(steg.id.replace('step-transport', 'loading-outfit'));
+    if (!ruta || !window.MutationObserver) return;
+    function byt() {
+      var gammal = ruta.querySelector('.vk-scene'), namn = ruta.dataset.vkf;
+      if (!gammal || !VAL[namn]) return;
+      var ny = document.createElement('div'); ny.className = 'vkf-vanta'; ny.style.setProperty('--f', VAL[namn].f);
+      var yta = document.createElement('span'); yta.className = 'vkf-vanta-yta'; ny.appendChild(yta);
+      gammal.replaceWith(ny);
+      ritare(T, ny, [{ el: yta, scen: bygg(namn), fokus: function () { return true; } }]);
+    }
+    steg.addEventListener('click', function (e) {                    // före onclick-hanteraren
+      var b = e.target.closest('.vkf-kort'); if (!b) return;
+      ruta.dataset.vkf = (b.getAttribute('onclick').match(/\('([^']+)'\)\s*;?\s*$/) || [])[1];
+    }, true);
+    new MutationObserver(byt).observe(ruta, { childList: true });
+  }
+
+  function stil() {
+    var s = document.createElement('style');
+    s.textContent =
+      '.vkf{padding:18px 16px 16px;border-radius:18px;border:1px solid rgba(125,190,255,.24);' +
+        'background:radial-gradient(120% 90% at 50% -10%,#24508a 0%,#12294a 48%,#0a1729 100%);box-shadow:0 14px 38px rgba(4,12,28,.45),inset 0 1px 0 rgba(255,255,255,.1);}' +
+      '.vkf .vkf-rubrik{margin:0 0 14px;text-align:center;font-size:17px;color:#eef6ff;letter-spacing:.2px;}' +
+      '.vkf-galler{position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;perspective:900px;}' +
+      '.vkf-duk{position:absolute;inset:0;pointer-events:none;z-index:2;opacity:0;transition:opacity .5s;}' +
+      '.vkf-tand .vkf-duk,.vkf-vanta .vkf-duk{opacity:1;}' +
+      '.vkf .vkf-kort{position:relative;display:block;width:100%;min-width:0;margin:0;padding:0 0 9px;cursor:pointer;border-radius:14px;overflow:hidden;' +
+        'font:700 13px/1.2 inherit;font-family:inherit;color:#eaf4ff;border:1px solid color-mix(in srgb,var(--f) 38%,transparent);' +
+        'background:linear-gradient(180deg,color-mix(in srgb,var(--f) 30%,#0f2038) 0%,#0f1f36 62%,#0b1728 100%);' +
+        'box-shadow:0 3px 0 color-mix(in srgb,var(--f) 45%,#07101d),0 10px 20px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.16);' +
+        'transform:rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));transition:transform .18s ease-out,box-shadow .25s,border-color .25s;' +
+        'animation:vkf-in .55s cubic-bezier(.2,.9,.3,1.15) backwards;animation-delay:calc(var(--i)*55ms);}' +
+      '.vkf .vkf-kort:hover,.vkf .vkf-kort:focus-visible{border-color:var(--f);outline:none;' +
+        'box-shadow:0 5px 0 color-mix(in srgb,var(--f) 55%,#07101d),0 16px 28px rgba(0,0,0,.42),0 0 26px color-mix(in srgb,var(--f) 45%,transparent),inset 0 1px 0 rgba(255,255,255,.25);}' +
+      '.vkf .vkf-kort:active{transform:translateY(3px);box-shadow:0 1px 0 #07101d,0 4px 10px rgba(0,0,0,.4);}' +
+      '.vkf-scen{display:flex;align-items:center;justify-content:center;height:98px;}' +
+      '.vkf-emoji{font-size:38px;line-height:1;transition:opacity .3s;}.vkf-emoji img{width:38px!important;height:38px!important;}' +
+      '.vkf-tand .vkf-emoji{opacity:0;}' +
+      '.vkf-namn{display:block;text-align:center;text-shadow:0 1px 3px rgba(0,0,0,.6);white-space:nowrap;}' +
+      '.vkf-vanta{position:relative;height:220px;margin:0 0 12px;border-radius:18px;overflow:hidden;border:1px solid color-mix(in srgb,var(--f) 45%,transparent);' +
+        'background:radial-gradient(90% 80% at 50% 20%,color-mix(in srgb,var(--f) 34%,#102340) 0%,#0c1a2f 75%);box-shadow:0 14px 34px rgba(4,12,28,.45);}' +
+      '.vkf-vanta-yta{position:absolute;inset:0;}' +
+      '@keyframes vkf-in{from{opacity:0;transform:translateY(26px) rotateX(-38deg) scale(.9);}}' +
+      '@media(max-width:430px){.vkf{padding:14px 10px 12px;}.vkf-galler{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;}.vkf-scen{height:92px;}}' +
+      '@media(prefers-reduced-motion:reduce){.vkf .vkf-kort{animation:none;transition:none;}}';
+    document.head.appendChild(s);
+  }
+
+  function boot() {
+    var steg = document.querySelectorAll('[id^="vk_"][id$="-step-transport"]');
+    if (!steg.length) return;
+    stil();
+    steg.forEach(gorKort);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+})();
