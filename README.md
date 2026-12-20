@@ -125,7 +125,7 @@ java -jar target/vader-klader-1.0-SNAPSHOT.jar
 2. Ladda upp via Insticksprogram → Lägg till nytt (ersätter befintlig version vid uppgradering)
 3. Lägg till `[weather_outfit]` på valfri sida
 
-Installerad version på elitrobban.se: **2.9** (plugin **3.0** ligger i repot och väntar på uppladdning) (2026-09-08, fyra fel funna vid en skarp genomgång av hela flödet i webbläsaren: "Uppdatera väder" var död efter omladdning, nätverksfel visade engelska "Failed to fetch", delningstexten tappade färdmedelsikonen till WordPress emoji-bilder, och no-gps-rutan var nästan vitt på vitt). Håll `Version:`-raden i PHP-headern i synk mellan repo och WordPress vid varje ändring.
+Installerad version på elitrobban.se: **2.9** (senast noterat; plugin **3.3** ligger i repot och väntar på uppladdning) (2026-09-08, fyra fel funna vid en skarp genomgång av hela flödet i webbläsaren: "Uppdatera väder" var död efter omladdning, nätverksfel visade engelska "Failed to fetch", delningstexten tappade färdmedelsikonen till WordPress emoji-bilder, och no-gps-rutan var nästan vitt på vitt). **3.3** (2026-12-20) hämtar `vader-splash.js` med dagens datum i adressen, så att en telefon inte visar en gammal sparad kopia. Allt annat nytt från 2026-12-20 serveras från Render och fungerar utan ny uppladdning. Håll `Version:`-raden i PHP-headern i synk mellan repo och WordPress vid varje ändring.
 
 ## Footer
 
