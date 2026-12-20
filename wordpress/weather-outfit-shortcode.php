@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Väder & Kläder
  * Description: Visar väder och AI-klädförslag baserat på användarens position och färdmedel.
- * Version: 3.2
+ * Version: 3.3
  * Author: Robert Andersson Kopler (elitrobban.se)
  *
  * Copyright (c) 2026 Robert Andersson Kopler. Alla rättigheter förbehållna.
@@ -20,7 +20,7 @@ function vader_klader_shortcode() {
     <script>
     (function() {
         // Ladda uppstartssplashen (extern fil, serveras av Spring-appen; deployas via git push).
-        (function(){ if(!document.getElementById('vk-splash-js')){ var s=document.createElement('script'); s.id='vk-splash-js'; s.src='https://vaderklader-1.onrender.com/vader-splash.js'; s.defer=true; (document.head||document.documentElement).appendChild(s); } })();
+        (function(){ if(!document.getElementById('vk-splash-js')){ var s=document.createElement('script'); s.id='vk-splash-js'; s.src='https://vaderklader-1.onrender.com/vader-splash.js?v=' + new Date().toISOString().slice(0, 10); /* nytt namn varje dag: telefoner sparade en gammal kopia */ s.defer=true; (document.head||document.documentElement).appendChild(s); } })();
 
         var lat = null, lon = null;
         var uid = '<?php echo $uid; ?>';

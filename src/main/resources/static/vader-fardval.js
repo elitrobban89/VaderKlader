@@ -83,6 +83,64 @@
       });
     }
 
+    /**
+     * En figur med valda kläder: { jacka: färg, tjock, tshirt, shorts, mossa, halsduk, vantar, stovlar,
+     * solglasogon, paraply, vaska }. Används både på kortet "Gång" och i resultatets väderscen.
+     */
+    function person(o) {
+      var g = new T.Group(), kropp = new T.Group(), tyg = mat(o.jacka, { r: .7 }), hud = mat('#f1c7a3', { r: .7 }), byx = mat('#31456b', { r: .8 }),
+          har = mat('#4a3426', { r: .9 }), ull = mat('#ffb74d', { r: .95 }), b = o.tjock ? 1.16 : 1;
+      function lem(ovre, nedre, l, r, y, z, fot) {
+        var led = new T.Group(), ned = new T.Group(), h = l / 2;
+        lagg(led, new T.CapsuleGeometry(r, h - r, 5, 12), ovre, 0, -h / 2, 0);
+        lagg(ned, new T.CapsuleGeometry(r * .9, h - r, 5, 12), nedre, 0, -h / 2, 0);
+        if (fot) {
+          lagg(ned, lada(.28, .11, .15, .045), o.stovlar ? mat('#5a3d2b', { r: .8 }) : VIT, .06, -h - .02, 0);
+          if (o.stovlar) lagg(ned, new T.CylinderGeometry(r * 1.12, r * 1.05, .2, 14), mat('#5a3d2b', { r: .8 }), 0, -h + .09, 0);
+        } else lagg(ned, new T.SphereGeometry(r * (o.vantar ? 1.35 : 1.02), 10, 8), o.vantar ? ull : hud, 0, -h, 0);
+        ned.position.y = -h; led.add(ned); led.position.set(0, y, z); kropp.add(led);
+        return [led, ned];
+      }
+      lagg(kropp, new T.CapsuleGeometry(.21 * b, .34, 6, 18), tyg, 0, 1.06, 0);
+      if (o.tjock) [.92, 1.08, 1.24].forEach(function (y) { lagg(kropp, new T.TorusGeometry(.232, .018, 6, 24), mat('#0f1f36', { r: .9 }), 0, y, 0, Math.PI / 2); });
+      var ande = null;
+      if (o.halsduk) {
+        lagg(kropp, new T.TorusGeometry(.14, .06, 8, 18), ull, 0, 1.37, 0, Math.PI / 2);
+        ande = new T.Group(); lagg(ande, lada(.34, .1, .05, .02), ull, -.17, 0, 0); ande.position.set(-.12, 1.34, .08); kropp.add(ande);
+      }
+      lagg(kropp, new T.SphereGeometry(.175, 20, 16), hud, .01, 1.57, 0);
+      if (o.mossa) {
+        lagg(kropp, new T.SphereGeometry(.196, 20, 12, 0, Math.PI * 2, 0, Math.PI * .5), ull, -.01, 1.6, 0, 0, 0, .15);
+        lagg(kropp, new T.TorusGeometry(.186, .032, 8, 22), VIT, -.005, 1.61, 0, Math.PI / 2, -.15, 0);
+        lagg(kropp, new T.SphereGeometry(.06, 10, 8), VIT, -.04, 1.82, 0);
+      } else lagg(kropp, new T.SphereGeometry(.188, 20, 12, 0, Math.PI * 2, 0, Math.PI * .5), har, -.015, 1.6, 0, 0, 0, .25);
+      if (o.solglasogon) {
+        [-.07, .07].forEach(function (z) { lagg(kropp, new T.CylinderGeometry(.05, .05, .03, 14), MORK, .165, 1.59, z, 0, 0, Math.PI / 2); });
+        lagg(kropp, new T.BoxGeometry(.02, .015, .3), MORK, .16, 1.6, 0);
+      } else [-.065, .065].forEach(function (z) { lagg(kropp, new T.SphereGeometry(.018, 8, 6), MORK, .172, 1.59, z); });
+      if (o.vaska) lagg(kropp, lada(.2, .4, .3, .05), mat('#ff8a65'), -.25, 1.1, 0);
+      var ben = o.shorts ? hud : byx, arm = o.tshirt ? hud : tyg,
+          bv = lem(byx, ben, .74, .095, .8, -.11, true), bh = lem(byx, ben, .74, .095, .8, .11, true),
+          av = lem(tyg, arm, .58, .068 * b, 1.28, -.25 * b), ah = lem(tyg, arm, .58, .068 * b, 1.28, .25 * b);
+      if (o.paraply) {                                            // i höger hand, med uppfälld skärm
+        var pa = new T.Group();
+        lagg(pa, new T.CylinderGeometry(.014, .014, 1.05, 8), STAL, 0, .42, 0);
+        var duk = lagg(pa, new T.SphereGeometry(.68, 10, 6, 0, Math.PI * 2, 0, Math.PI * .36), mat('#ef5350', { r: .6, s: T.DoubleSide }), 0, .42, 0); duk.scale.y = .8;
+        pa.position.set(.3, 1.22, .2); kropp.add(pa);
+      }
+      g.add(kropp); g.scale.setScalar(.98);
+      return { g: g, ande: ande, kor: function (t, star, vind) {
+        var s = Math.sin(t * 4.2), c = Math.cos(t * 4.2);
+        if (star) { s = Math.sin(t * 1.4) * .08; c = 0; }
+        bv[0].rotation.z = s * .55; bh[0].rotation.z = -s * .55;
+        bv[1].rotation.z = -Math.max(0, c) * .75; bh[1].rotation.z = -Math.max(0, -c) * .75;
+        av[0].rotation.z = -s * .5; ah[0].rotation.z = s * .5; av[1].rotation.z = ah[1].rotation.z = star ? .2 : .5;
+        if (o.paraply) { ah[0].rotation.z = .55; ah[1].rotation.z = 1.5; }
+        if (ande) { ande.rotation.y = Math.sin(t * 5) * .25; ande.rotation.z = .9 - Math.min(1, (vind || 2) / 9) * .9 + Math.sin(t * 7) * .12; }
+        kropp.position.y = star ? Math.sin(t * 1.8) * .008 : Math.abs(c) * .035;
+      }, gupp: 0 };
+    }
+
     var bygg = {
       'buss': function (f) {
         var g = new T.Group(), hj = [], kar = mat(f);
@@ -195,32 +253,7 @@
         pedal.position.set(vev[0], vev[1], 0); g.add(pedal);
         return { g: g, kor: function (t) { hj.forEach(function (h) { h.rotation.z = -t * 4.5; }); pedal.rotation.z = -t * 2.4; }, gupp: .01 };
       },
-      'gång': function (f) {
-        var g = new T.Group(), kropp = new T.Group(), jacka = mat(f), hud = mat('#f1c7a3', { r: .7 }), byx = mat('#31456b', { r: .8 }), har = mat('#4a3426', { r: .9 });
-        function lem(m, l, r, y, z, fot) {
-          var led = new T.Group(), ned = new T.Group(), h = l / 2;
-          lagg(led, new T.CapsuleGeometry(r, h - r, 5, 12), m, 0, -h / 2, 0);
-          lagg(ned, new T.CapsuleGeometry(r * .9, h - r, 5, 12), m, 0, -h / 2, 0);
-          if (fot) lagg(ned, lada(.28, .11, .15, .045), VIT, .06, -h - .02, 0); else lagg(ned, new T.SphereGeometry(r * 1.02, 10, 8), hud, 0, -h, 0);
-          ned.position.y = -h; led.add(ned); led.position.set(0, y, z); kropp.add(led);
-          return [led, ned];
-        }
-        lagg(kropp, new T.CapsuleGeometry(.21, .34, 6, 18), jacka, 0, 1.06, 0);
-        lagg(kropp, new T.TorusGeometry(.13, .055, 8, 18), mat('#ffb74d'), 0, 1.37, 0, Math.PI / 2);      // halsduken
-        lagg(kropp, new T.SphereGeometry(.175, 20, 16), hud, .01, 1.57, 0);
-        lagg(kropp, new T.SphereGeometry(.188, 20, 12, 0, Math.PI * 2, 0, Math.PI * .5), har, -.015, 1.6, 0, 0, 0, .25);
-        lagg(kropp, lada(.2, .4, .3, .05), mat('#ff8a65'), -.25, 1.1, 0);                                  // ryggsäcken
-        var bv = lem(byx, .74, .095, .8, -.11, true), bh = lem(byx, .74, .095, .8, .11, true),
-            av = lem(jacka, .58, .068, 1.28, -.25), ah = lem(jacka, .58, .068, 1.28, .25);
-        g.add(kropp); g.scale.setScalar(.98);
-        return { g: g, kor: function (t) {
-          var s = Math.sin(t * 4.2), c = Math.cos(t * 4.2);
-          bv[0].rotation.z = s * .55; bh[0].rotation.z = -s * .55;
-          bv[1].rotation.z = -Math.max(0, c) * .75; bh[1].rotation.z = -Math.max(0, -c) * .75;
-          av[0].rotation.z = -s * .5; ah[0].rotation.z = s * .5; av[1].rotation.z = ah[1].rotation.z = .5;
-          kropp.position.y = Math.abs(c) * .035;
-        }, gupp: 0 };
-      },
+      'gång': function (f) { return person({ jacka: f, halsduk: true, vaska: true }); },
       'flyg': function (f) {
         var g = new T.Group(), plan = new T.Group(), rand = mat(f), d = 2;
         function vinge(p, tjock, m, x, y, z, spegel, sta) {
@@ -314,7 +347,7 @@
     var skuggmat = null;
 
     /** En färdig liten scen för ett färdmedel: modell, mark, ljus och kamera. */
-    return function (namn) {
+    function kortscen(namn) {
       var v = VAL[namn], s = new T.Scene(), vrid = new T.Group(), m = bygg[namn](v.f), k = mark(v.mark, v.f);
       s.add(new T.HemisphereLight('#dcebff', '#3a3550', 1.9));
       var sol = new T.DirectionalLight('#fff3dc', 2.6); sol.position.set(2.2, 5, 5.5); s.add(sol);
@@ -342,7 +375,10 @@
           var av = Math.max(bredd > 240 ? 7.5 : 5.9, 8.1 / kam.aspect);
           kam.position.set(0, av * .36, av); kam.lookAt(0, .02, 0); kam.updateProjectionMatrix();
         } };
-    };
+    }
+    // Byggdelarna delas med resultatets väderscen (vader-resultat.js)
+    kortscen.delar = { bygg: bygg, person: person, mat: mat, lagg: lagg, lada: lada };
+    return kortscen;
   }
 
   // ─── Ritaren: en enda duk över alla korten, så att telefonen bara har en WebGL-yta ──
@@ -475,6 +511,8 @@
       '@media(prefers-reduced-motion:reduce){.vkf .vkf-kort{animation:none;transition:none;}}';
     document.head.appendChild(s);
   }
+
+  window.vk3d = { VAL: VAL, lugnt: lugnt, ladda: laddaThree, verkstad: verkstad, ritare: ritare };
 
   function boot() {
     var steg = document.querySelectorAll('[id^="vk_"][id$="-step-transport"]');
