@@ -519,6 +519,9 @@
     if (!steg.length) return;
     stil();
     steg.forEach(gorKort);
+    // Biblioteket hämtas i förväg. Annars hann man på en telefon trycka på ett kort medan det
+    // ännu visade emoji, och 3D syntes först i väntescenen. Inget ritas här, bara nedladdningen.
+    setTimeout(function () { laddaThree().catch(function () {}); }, 1200);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
