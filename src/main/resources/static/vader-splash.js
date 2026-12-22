@@ -249,7 +249,7 @@
     if (!eget) return;
     ['vader-fardval.js', 'vader-resultat.js'].forEach(function (fil) {
       var s = document.createElement('script');
-      s.src = new URL(fil, eget).href;
+      s.src = new URL(fil + new URL(eget).search, eget).href;      // samma ?v= som den här filen
       s.async = false;                      // i ordning: resultatet använder fardval-filens byggdelar
       document.head.appendChild(s);
     });

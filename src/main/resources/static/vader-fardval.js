@@ -446,33 +446,40 @@
     });
 
     // 3D-biblioteket hämtas först när besökaren är på väg till valet
-    var startat = false;
+    var startat = false, verk = null;
+    function hamtaVerk() {
+      return laddaThree().then(function (T) { return verk || (verk = { T: T, bygg: verkstad(T) }); });
+    }
     function tand() {
       if (startat) return; startat = true;
-      laddaThree().then(function (T) {
-        var bygg = verkstad(T);
+      hamtaVerk().then(function (v) {
+        var T = v.T, bygg = v.bygg;
         rutor.forEach(function (q) { q.scen = bygg(q.namn); });
         ritare(T, galler, rutor);
         galler.classList.add('vkf-tand');
-        vantescen(steg, T, bygg);
       }).catch(function () { startat = false; });                   // emojin står kvar
     }
+    vantescen(steg, hamtaVerk);
     var start = document.getElementById(steg.id.replace('step-transport', 'step-start'));
     if (start) start.addEventListener('click', tand);
     new IntersectionObserver(function (e, o) { if (e[e.length - 1].isIntersecting) { o.disconnect(); tand(); } }).observe(steg);
   }
 
-  // Väntescenen: pluginet byter innehåll i rutan vid varje val, så vi tittar efter det
-  function vantescen(steg, T, bygg) {
+  // Väntescenen: pluginet byter innehåll i rutan vid varje val, så vi tittar efter det. Den kopplas
+  // innan biblioteket är nere: trycker någon före det byts scenen till 3D så fort det är klart.
+  function vantescen(steg, hamtaVerk) {
     var ruta = document.getElementById(steg.id.replace('step-transport', 'loading-outfit'));
     if (!ruta || !window.MutationObserver) return;
     function byt() {
+      if (ruta.querySelector('.vk-scene')) hamtaVerk().then(satt).catch(function () {});   // annars står pluginets scen kvar
+    }
+    function satt(v) {
       var gammal = ruta.querySelector('.vk-scene'), namn = ruta.dataset.vkf;
       if (!gammal || !VAL[namn]) return;
       var ny = document.createElement('div'); ny.className = 'vkf-vanta'; ny.style.setProperty('--f', VAL[namn].f);
       var yta = document.createElement('span'); yta.className = 'vkf-vanta-yta'; ny.appendChild(yta);
       gammal.replaceWith(ny);
-      ritare(T, ny, [{ el: yta, scen: bygg(namn), fokus: function () { return true; } }]);
+      ritare(v.T, ny, [{ el: yta, scen: v.bygg(namn), fokus: function () { return true; } }]);
     }
     steg.addEventListener('click', function (e) {                    // före onclick-hanteraren
       var b = e.target.closest('.vkf-kort'); if (!b) return;
@@ -521,7 +528,7 @@
     steg.forEach(gorKort);
     // Biblioteket hämtas i förväg. Annars hann man på en telefon trycka på ett kort medan det
     // ännu visade emoji, och 3D syntes först i väntescenen. Inget ritas här, bara nedladdningen.
-    setTimeout(function () { laddaThree().catch(function () {}); }, 1200);
+    laddaThree().catch(function () {});
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();

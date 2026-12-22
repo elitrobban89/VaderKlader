@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Väder & Kläder
  * Description: Visar väder och AI-klädförslag baserat på användarens position och färdmedel.
- * Version: 3.3
+ * Version: 3.4
  * Author: Robert Andersson Kopler (elitrobban.se)
  *
  * Copyright (c) 2026 Robert Andersson Kopler. Alla rättigheter förbehållna.
@@ -19,8 +19,22 @@ function vader_klader_shortcode() {
     add_action('wp_footer', function() use ($uid, $api_url) { ?>
     <script>
     (function() {
-        // Ladda uppstartssplashen (extern fil, serveras av Spring-appen; deployas via git push).
-        (function(){ if(!document.getElementById('vk-splash-js')){ var s=document.createElement('script'); s.id='vk-splash-js'; s.src='https://vaderklader-1.onrender.com/vader-splash.js?v=' + new Date().toISOString().slice(0, 10); /* nytt namn varje dag: telefoner sparade en gammal kopia */ s.defer=true; (document.head||document.documentElement).appendChild(s); } })();
+        // Splashen och 3D-korten hämtas från jsDelivr, som speglar repot på GitHub. Förut kom de från
+        // Render, och när tjänsten sov dröjde de tills den vaknat: hela första sökningen gick i 2D.
+        // Svarar inte jsDelivr hämtas samma fil från Render. Datumet ger telefoner en ny kopia varje dag.
+        (function(){
+            if (document.getElementById('vk-splash-js')) return;
+            function hamta(bas, reserv) {
+                var s = document.createElement('script');
+                s.id = 'vk-splash-js';
+                s.src = bas + 'vader-splash.js?v=' + new Date().toISOString().slice(0, 10);
+                if (reserv) s.onerror = function() { s.remove(); hamta(reserv); };
+                (document.head || document.documentElement).appendChild(s);
+            }
+            hamta('https://cdn.jsdelivr.net/gh/elitrobban89/VaderKlader@main/src/main/resources/static/', 'https://vaderklader-1.onrender.com/');
+            // Tjänsten börjar vakna redan när sidan öppnas, så att klädrådet kommer fortare
+            try { fetch('https://vaderklader-1.onrender.com/api/health', { mode: 'no-cors' }).catch(function() {}); } catch(e) {}
+        })();
 
         var lat = null, lon = null;
         var uid = '<?php echo $uid; ?>';
