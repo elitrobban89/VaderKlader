@@ -35,18 +35,18 @@
 
   // Plaggen AI:n nämner. Hittas inget alls kläs figuren efter hur kallt det känns.
   var PLAGG = [
-    ['mossa', /mössa|mössor/i, '🧢', 'Mössa'], ['halsduk', /halsduk|\bbuff\b/i, '🧣', 'Halsduk'], ['vantar', /handsk|vant(?:e|ar)/i, '🧤', 'Handskar'],
-    ['tjock', /parkas|vinterjacka|dunjacka|täckjacka|vinterrock/i, '🧥', 'Varm jacka'], ['regn', /regnjacka|regnkläder|vattentät jacka|skaljacka/i, '🧥', 'Regnjacka'],
-    ['underst', /underställ/i, '👖', 'Underställ'], ['troja', /stickad|fleece|ulltröja|hoodie|collegetröja|tjocktröja/i, '🧶', 'Varm tröja'],
-    ['tshirt', /t-shirt|t-tröja|linne\b|kortärmad/i, '👕', 'T-shirt'], ['shorts', /shorts/i, '🩳', 'Shorts'],
-    ['stovlar', /stövl|kängor|vinterskor|vattentäta/i, '🥾', 'Kängor'], ['solglasogon', /solglasögon/i, '🕶️', 'Solglasögon'], ['paraply', /paraply/i, '☂️', 'Paraply']
+    ['mossa', /mössa|mössor/i, 'Mössa'], ['halsduk', /halsduk|\bbuff\b/i, 'Halsduk'], ['vantar', /handsk|vant(?:e|ar)/i, 'Handskar'],
+    ['tjock', /parkas|vinterjacka|dunjacka|täckjacka|vinterrock/i, 'Varm jacka'], ['regn', /regnjacka|regnkläder|vattentät jacka|skaljacka/i, 'Regnjacka'],
+    ['underst', /underställ/i, 'Underställ'], ['troja', /stickad|fleece|ulltröja|hoodie|collegetröja|tjocktröja/i, 'Varm tröja'],
+    ['tshirt', /t-shirt|t-tröja|linne\b|kortärmad/i, 'T-shirt'], ['shorts', /shorts/i, 'Shorts'],
+    ['stovlar', /stövl|kängor|vinterskor|vattentäta/i, 'Kängor'], ['solglasogon', /solglasögon/i, 'Solglasögon'], ['paraply', /paraply/i, 'Paraply']
   ];
   // "Glöm inte paraply" är ett råd, "du behöver inte paraply" är ett nej
   function klader(d, v) {
     var rad = d.outfitSuggestion || '', o = {}, chips = [], k = d.feelsLike != null ? d.feelsLike : d.temperature;
     PLAGG.forEach(function (p) {
       if (!p[1].test(rad) || new RegExp('(?:(?:^|[^m]\\s)inte|ingen|inget|utan|hoppa över)\\s+(?:\\S+\\s+)?(?:' + p[1].source + ')', 'i').test(rad)) return;
-      o[p[0]] = true; chips.push([p[2], p[3]]);
+      o[p[0]] = true; chips.push([p[0], p[2]]);
     });
     if (!chips.length) { o.tjock = k < 5; o.mossa = o.vantar = o.halsduk = k < 3; o.stovlar = k < 2; o.tshirt = k > 18; o.shorts = k > 22; }
     if (v.vader !== 'regn' && v.vader !== 'aska') o.paraply = false;          // inget uppfällt paraply i uppehåll
@@ -56,6 +56,24 @@
     o.jacka = o.regn ? '#ffd54f' : o.tjock ? '#42a5f5' : o.tshirt ? '#f472b6' : '#4db6ac';
     return { o: o, chips: chips };
   }
+
+  // Plaggen ritade i samma färger som figuren bär dem
+  var ARM = 'M13 9l-8 7 4 7 4-3v15h14V20l4 3 4-7-8-7-3-1a4.500 4.500 0 0 1-8 0z', JACKA = 'M14 8l-7 5-3 16 6 1 1-7v12h18V23l1 7 6-1-3-16-7-5-3-1h-6z';
+  var RITAT = {
+    mossa: '<path d="M7 26a13 13 0 0 1 26 0z" fill="#ffb74d"/><path d="M14 25q0-8 3-11M20 25V13M26 25q0-8-3-11" stroke="#f08c2e" stroke-width="1.500" fill="none"/><rect x="5" y="24" width="30" height="8" rx="4" fill="#f08c2e"/><circle cx="20" cy="10" r="4.500" fill="#fff"/>',
+    halsduk: '<path d="M22 18l5 17h-9l-2-15z" fill="#f08c2e"/><path d="M18.500 31h7.500M18 27h7" stroke="#ffd9a0" stroke-width="1.600"/><rect x="6" y="9" width="28" height="12" rx="6" fill="#ffb74d"/><path d="M11 11.500q9 5 18 0" stroke="#f08c2e" stroke-width="1.600" fill="none"/>',
+    vantar: '<path d="M7 31V16a5.500 5.500 0 0 1 11 0v15zM18 22l2-3a2.200 2.200 0 0 1 3 3l-5 6z" fill="#ffb74d"/><path d="M33 31V16a5.500 5.500 0 0 0-8-4.900V31z" fill="#f59f3d"/><rect x="6" y="28" width="13" height="6" rx="2.500" fill="#f08c2e"/><rect x="24" y="28" width="10" height="6" rx="2.500" fill="#d97a22"/>',
+    tjock: '<path d="' + JACKA + '" fill="#42a5f5"/><path d="M11 18h18M11 24h18M11 30h18" stroke="#1f6fb8" stroke-width="1.500"/><path d="M20 8v27" stroke="#124a80" stroke-width="1.800"/><path d="M15 8q5 5 10 0l-1-3h-8z" fill="#1f6fb8"/>',
+    regn: '<path d="' + JACKA + '" fill="#ffd54f"/><path d="M20 9v26" stroke="#b8860b" stroke-width="1.800"/><path d="M13.500 9a6.800 6.800 0 0 1 13 0q-6.500 6-13 0z" fill="#f2b91f"/><path d="M13 27h4M23 27h4" stroke="#b8860b" stroke-width="1.800" stroke-linecap="round"/><path d="M34 4c1.600 2.200 2.500 3.300 2.500 4.600a2.500 2.500 0 0 1-5 0C31.500 7.300 32.400 6.200 34 4z" fill="#7cc4ff"/>',
+    underst: '<path d="M13 6h14l2 28h-6l-3-18-3 18h-6z" fill="#cfd8ea"/><path d="M13 6h14l.3 4H12.700z" fill="#8fa3c7"/>',
+    troja: '<path d="' + JACKA + '" fill="#4db6ac"/><path d="M12 19l2.700 2.500L17.300 19l2.700 2.500 2.700-2.500 2.600 2.500L28 19M12 25l2.700 2.500 2.600-2.500 2.700 2.500 2.700-2.500 2.600 2.500L28 25" stroke="#c9f2ec" stroke-width="1.500" fill="none"/><path d="M11 32h18v3H11zM15 8q5 5 10 0l-1-2h-8z" fill="#2f8a81"/>',
+    tshirt: '<path d="' + ARM + '" fill="#f472b6"/><path d="M15 8.500a5.200 5.200 0 0 0 10 0" stroke="#b83280" stroke-width="1.800" fill="none"/>',
+    shorts: '<path d="M9 9h22l3 22H22l-2-11-2 11H6z" fill="#5c7fc9"/><path d="M9 9h22l.6 4.500H8.400z" fill="#34497a"/><path d="M20 13.500V20" stroke="#34497a" stroke-width="1.500"/>',
+    stovlar: '<path d="M11 6h12v15l9 4a5 5 0 0 1 3 5v1H11z" fill="#96613f"/><rect x="9.500" y="4.500" width="15" height="5.500" rx="2.700" fill="#e8d3b4"/><path d="M11 30.500h24V34H11z" fill="#3a271b"/><path d="M18 14.500h5M18 18.500h5" stroke="#f3e3cb" stroke-width="1.700" stroke-linecap="round"/>',
+    solglasogon: '<path d="M4 15h32" stroke="#ffca28" stroke-width="2.600" stroke-linecap="round"/><path d="M5 15h13v5a6.500 6.500 0 0 1-13 0zM22 15h13v5a6.500 6.500 0 0 1-13 0z" fill="#101a2e" stroke="#ffca28" stroke-width="1.600"/><path d="M8.500 18l4 5M25.500 18l4 5" stroke="#8fc7ff" stroke-width="1.800" stroke-linecap="round"/>',
+    paraply: '<path d="M20 6v25a3.500 3.500 0 0 0 7 0" stroke="#c9d3e0" stroke-width="2.200" fill="none" stroke-linecap="round"/><path d="M4 21a16 16 0 0 1 32 0q-2.700-3-5.300 0-2.700-3-5.400 0-2.600-3-5.300 0-2.700-3-5.300 0-2.700-3-5.400 0-2.600-3-5.300 0z" fill="#ef5350"/><path d="M20 6q-5 6-5.300 15M20 6q5 6 5.300 15" stroke="#b93432" stroke-width="1.200" fill="none"/>'
+  };
+  var KNAPPAR = { _reset: ['M4 12a8 8 0 1 0 2.600-5.900M4 4v5h5', 'Välj nytt färdmedel'], _refresh: ['M20 11a8 8 0 0 0-14.500-3.500M4 13a8 8 0 0 0 14.500 3.500M5 3v5h5M19 21v-5h-5', 'Uppdatera'], _share: ['M12 15V3M8 7l4-4 4 4M5 12v8h14v-8', 'Dela'] };
 
   // ─── 3D-scenen ────────────────────────────────────────────────────────────────
   // mitt = ön mitt i bild (splashen) i stället för till höger om temperaturen
@@ -263,19 +281,33 @@
     topp.innerHTML = '<div class="vkr-hjalte" data-v="' + v.vader + '"' + (v.natt ? ' data-natt' : '') + '><span class="vkr-yta"></span><div class="vkr-matare"><span class="vkr-nu">Just nu hos dig</span>' +
       '<strong class="vkr-grad">' + tal(d.temperature) + '<i>°</i></strong><span class="vkr-lage">' + esc(v.text) + '</span>' +
       (d.feelsLike == null ? '' : '<span class="vkr-kanns">Känns som ' + tal(d.feelsLike) + '°</span>') + (d.uvIndex >= 3 ? '<span class="vkr-kanns">UV-index ' + tal(d.uvIndex) + '</span>' : '') + '</div></div>' +
-      (varning ? '<p class="vkr-varning">⚠️ ' + esc(varning) + '</p>' : '') + brickor(d, v);
+      (varning ? '<p class="vkr-varning">⚠️ ' + esc(varning) + '</p>' : '');
     res.insertBefore(topp, res.firstChild);
 
     var outfit = res.querySelector('.vk-outfit'), chips = outfit && outfit.querySelector('.vkr-chips');
     if (chips) chips.remove();
+    if (outfit) {
+      outfit.classList.add('vkr-rad');
+      var rubrik = outfit.querySelector('.vk-outfit-title'), etikett = rubrik && rubrik.querySelector('[id$="-transport-label"]');
+      if (etikett && !rubrik.querySelector('.vkr-rubrik')) {               // pluginets etikett flyttas, byts inte ut: den fylls på vid varje val
+        rubrik.textContent = '';
+        rubrik.insertAdjacentHTML('beforeend', '<span class="vkr-rubrik">Klä dig så här</span>');
+        rubrik.appendChild(etikett);
+      }
+    }
     if (outfit && k.chips.length) {
       chips = document.createElement('div'); chips.className = 'vkr-chips';
-      chips.innerHTML = k.chips.map(function (c, i) { return '<span style="--i:' + i + '">' + c[0] + ' ' + c[1] + '</span>'; }).join('');
+      chips.innerHTML = k.chips.map(function (c, i) { return '<span style="--i:' + i + '"><svg viewBox="0 0 40 40" aria-hidden="true">' + RITAT[c[0]] + '</svg>' + c[1] + '</span>'; }).join('');
       outfit.insertBefore(chips, outfit.querySelector('.vk-outfit-text'));
     }
     efter = document.createElement('div'); efter.className = 'vkr-efter';
-    efter.innerHTML = timmar(d.hourlyForecast) + dagar(d.dailyForecast);
+    efter.innerHTML = brickor(d, v) + timmar(d.hourlyForecast) + dagar(d.dailyForecast);
     if (outfit) outfit.insertAdjacentElement('afterend', efter); else res.appendChild(efter);
+    Object.keys(KNAPPAR).forEach(function (n) {
+      var b = res.querySelector('button[onclick*="' + n + '"]'); if (!b) return;
+      if (n === '_reset') b.parentNode.parentNode.classList.add('vkr-val');
+      if (!b.querySelector('svg')) b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + KNAPPAR[n][0] + '"/></svg>' + KNAPPAR[n][1];
+    });
     res.classList.add('vkr-pa');
 
     if (!window.vk3d) return;
@@ -342,7 +374,7 @@
       '.vkr-matare{position:absolute;left:20px;top:18px;z-index:2;display:flex;flex-direction:column;text-shadow:0 2px 12px rgba(6,18,40,.55);pointer-events:none;}' +
       '.vkr-nu{font-size:12.5px;font-weight:700;opacity:.92;}.vkr-grad{font-size:82px;line-height:.98;font-weight:800;letter-spacing:-4px;color:#fff;}.vkr-grad i{font-style:normal;font-weight:400;letter-spacing:0;}' +
       '.vkr-lage{font-size:19px;font-weight:800;margin-top:6px;}.vkr-kanns{font-size:14px;font-weight:600;margin-top:3px;}' +
-      '.vkr-varning{margin:10px 0 0;padding:10px 14px;border-radius:12px;background:#4a3508;border:1px solid #a87a14;color:#ffe7a6;font-size:14px;line-height:1.5;}' +
+      '.vkr-varning{margin:12px 0 0;padding:13px 16px;border-radius:15px;background:linear-gradient(110deg,#6b4a06,#3d2b06);border:1px solid #d79b1e;box-shadow:0 8px 20px rgba(4,12,28,.25);color:#ffefc2;font-weight:600;font-size:15px;line-height:1.5;}' +
       '.vkr-brickor{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:10px 0 14px;perspective:800px;}' +
       '.vkr-bricka{display:flex;flex-direction:column;align-items:center;text-align:center;padding:11px 6px 10px;border-radius:14px;color:#eaf4ff;background:linear-gradient(180deg,#1f4470,#122a48);border:1px solid rgba(125,190,255,.22);' +
         'box-shadow:0 3px 0 #0a1a30,0 10px 18px rgba(4,12,28,.3),inset 0 1px 0 rgba(255,255,255,.13);transition:transform .25s;}' +
@@ -364,10 +396,23 @@
       '.vkr-solsken{opacity:.35;animation:vkr-sken 2.6s ease-in-out infinite;}@keyframes vkr-sken{50%{opacity:.12;}}' +
       '.vkr-timme .vkr-ikon,.vkr-dag .vkr-ikon{animation:vkr-gunga 3.2s ease-in-out infinite;animation-delay:calc(var(--i)*-.55s);}@keyframes vkr-gunga{0%,100%{transform:translateY(1.5px) rotate(-4deg);}50%{transform:translateY(-2px) rotate(4deg);}}' +
       '.vkr-pa .vk-outfit{border-radius:18px;border:1px solid rgba(125,190,255,.22);box-shadow:0 14px 32px rgba(4,12,28,.35);}' +
-      '.vkr-chips{display:flex;flex-wrap:wrap;gap:7px;margin:2px 0 12px;}.vkr-chips span{padding:6px 11px;border-radius:12px;font-size:13px;font-weight:700;color:#fff;background:linear-gradient(180deg,#2f6aa8,#1d4674);box-shadow:0 2px 0 #0d2542,inset 0 1px 0 rgba(255,255,255,.2);' +
+      // Klädrådet är svaret på frågan och får guldkant
+      '.vkr-pa .vk-outfit.vkr-rad{margin:14px 0 0;padding:18px 16px 14px;border:1.5px solid rgba(255,202,40,.5);animation:none;background:radial-gradient(110% 80% at 100% 0,rgba(255,202,40,.2),transparent 60%),radial-gradient(120% 90% at 0 0,#2b66ab 0%,#143157 55%,#0a1729 100%);background-size:auto;box-shadow:0 14px 34px rgba(4,12,28,.4),0 0 26px rgba(255,202,40,.16);}.vkr-rad.vk-outfit::before{display:none;}' +
+      '.vkr-rad .vk-outfit-title{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin:0 0 14px;white-space:normal;overflow:visible;color:#fff;font-size:20px;line-height:1.25;}' +
+      '.vkr-rad [id$="-transport-label"]{padding:5px 12px;border-radius:99px;font-size:14px;color:#ffe9a8;background:rgba(255,202,40,.15);border:1px solid rgba(255,202,40,.4);}' +
+      '.vkr-chips{display:flex;flex-wrap:wrap;gap:9px;margin:0 0 16px;}.vkr-chips span{flex:1 1 92px;display:flex;flex-direction:column;align-items:center;gap:7px;padding:12px 6px 10px;border-radius:15px;font-size:14px;font-weight:700;line-height:1.2;text-align:center;color:#fff;background:linear-gradient(180deg,rgba(255,255,255,.15),rgba(255,255,255,.05));border:1px solid rgba(170,210,255,.28);box-shadow:0 3px 0 rgba(4,12,28,.45),inset 0 1px 0 rgba(255,255,255,.15);' +
         'animation:vkr-in .45s cubic-bezier(.2,.9,.3,1.2) backwards;animation-delay:calc(.25s + var(--i)*70ms);}' +
-      '.vkr-ruta{margin-top:14px;padding:14px 14px 12px;border-radius:18px;color:#eaf4ff;background:linear-gradient(160deg,#17375c,#0e2039);border:1px solid rgba(125,190,255,.2);box-shadow:0 12px 28px rgba(4,12,28,.3);}' +
-      '.vkr-ruta h4{margin:0 0 10px;font-size:15px;font-weight:800;color:#dcedff;}' +
+      '.vkr-chips svg{width:50px;height:50px;filter:drop-shadow(0 4px 6px rgba(4,12,28,.45));transform-origin:50% 10%;animation:vkr-hang 3.4s ease-in-out infinite;animation-delay:calc(var(--i)*-.6s);}@keyframes vkr-hang{0%,100%{transform:rotate(-4deg);}50%{transform:rotate(4deg);}}' +
+      '.vkr-rad .vk-outfit-text{font-size:16px;line-height:1.6;color:#f2f8ff;margin-bottom:12px;}' +
+      '.vkr-efter .vkr-brickor{margin:14px 0 0;}' +
+      '.vkr-dag:first-of-type b:first-child{color:#ffe082;}' +
+      // Knapparna i en egen panel: det vanligaste valet överst
+      '.vkr-val{display:block!important;margin-top:14px!important;padding:16px;border-radius:18px;text-align:center;border:1px solid rgba(125,190,255,.26);background:radial-gradient(120% 90% at 50% 0,#24508a 0%,#12294a 52%,#0a1729 100%);box-shadow:0 14px 34px rgba(4,12,28,.35);}' +
+      '.vkr-val>div{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px!important;}.vkr-val button{display:flex;align-items:center;justify-content:center;gap:9px;min-height:50px;font-size:15px!important;}.vkr-val button[onclick*="_reset"]{grid-column:1/-1;min-height:56px;font-size:17px!important;}' +
+      '.vkr-val button svg{flex:none;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.300;stroke-linecap:round;stroke-linejoin:round;transition:transform .4s;}.vkr-val button[onclick*="_re"]:hover svg{transform:rotate(-180deg);}.vkr-val button:focus-visible{outline:3px solid #fff;outline-offset:2px;}' +
+      '.vkr-val [id$="-rate-info"]{margin-top:12px;font-size:13px!important;}.vkr-val [id$="-rate-info"]:not([style*="none"]){display:block!important;}.vkr-val [id$="-rate-info"][style*="136, 136, 136"]{color:#b4d7f7!important;}' +
+      '.vkr-ruta{margin-top:14px;padding:16px 14px 12px;border-radius:18px;color:#eaf4ff;background:radial-gradient(120% 90% at 50% 0,#24508a 0%,#12294a 52%,#0a1729 100%);border:1px solid rgba(125,190,255,.26);box-shadow:0 12px 28px rgba(4,12,28,.3);}' +
+      '.vkr-ruta h4{margin:0 0 12px;font-size:17px;font-weight:800;color:#fff;}' +
       '.vkr-timmar{position:relative;display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));}.vkr-kurva{position:absolute;left:0;top:50px;width:100%;height:44px;}' +
       '.vkr-timme{position:relative;display:flex;flex-direction:column;align-items:center;animation:vkr-in .45s cubic-bezier(.2,.9,.3,1.1) backwards;animation-delay:calc(var(--i)*60ms);}' +
       '.vkr-om{font-size:12px;color:#b4d7f7;}.vkr-ikon{font-size:22px;line-height:1.25;}.vkr-timme b{margin-top:48px;font-size:15px;}' +
@@ -402,7 +447,7 @@
       '.vkr-app [id$="-city-input"]{min-width:0;min-height:48px;box-sizing:border-box;border-radius:13px!important;border:1px solid rgba(125,190,255,.45)!important;background:rgba(6,16,32,.65)!important;font-size:16px!important;}.vkr-app [id$="-city-input"]:focus{border-color:#ffca28!important;box-shadow:0 0 0 3px rgba(255,202,40,.25);}' +
       '.vkr-app [id$="-no-gps"] button{min-height:48px;border-radius:13px!important;font-weight:800!important;color:#2b1a00!important;background:linear-gradient(180deg,#ffe27a,#ffa726)!important;border:0!important;box-shadow:0 3px 0 #a86400;}.vkr-app [id$="-no-gps"] button[onclick*="_start"]{width:100%;color:#e3f2fd!important;background:rgba(255,255,255,.08)!important;border:1px solid rgba(125,190,255,.45)!important;box-shadow:none;}.vkr-app [id$="-city-input"]::placeholder{color:#a9c4e0;}.vkr-app [id$="-city-error"]{color:#ffb4ab!important;}' +
       '.vkr-app [id$="-error"]:not([id$="-city-error"]){border-radius:16px!important;border:1px solid rgba(239,83,80,.55)!important;}' +
-      '@media(prefers-reduced-motion:reduce){.vkr-app *,.vkr-app *::after{animation:none!important;transition:none!important;}.vkr *,.vkr-efter *,.vkr-chips span{animation:none!important;transition:none!important;}}';
+      '@media(prefers-reduced-motion:reduce){.vkr-chips svg{animation:none!important;}.vkr-rad.vk-outfit::after{display:none;}.vkr-app *,.vkr-app *::after{animation:none!important;transition:none!important;}.vkr *,.vkr-efter *,.vkr-chips span{animation:none!important;transition:none!important;}}';
     document.head.appendChild(s);
   }
 
