@@ -167,7 +167,8 @@
         kam.position.set(0, 1.35 - this.ly * .5, 9.3); kam.lookAt(0, .36, 0);
         if (mitt) {                                                             // backa tills hela ön ryms på bredden
           var av = Math.max(9, 4.9 / (2 * Math.tan(Math.PI / 12) * kam.aspect) + 2.2);
-          kam.position.set(0, 1.5, av); kam.lookAt(0, .36, 0); kam.updateProjectionMatrix(); return;
+          if (this.nara) av *= .98;                                               // startvyn är låg och bred
+          kam.position.set(0, 1.5, av); kam.lookAt(0, this.nara ? .2 : .36, 0); kam.updateProjectionMatrix(); return;
         }
         // Platsen ligger till höger, temperaturen får plats till vänster
         kam.setViewOffset(b, h, -b * (b < 420 ? .17 : .2), 0, b, h);
@@ -180,24 +181,46 @@
   // ─── Markup ───────────────────────────────────────────────────────────────────
   var GRADER = { nord: 0, nordnordost: 22, nordost: 45, ostnordost: 67, ost: 90, 'öst': 90, ostsydost: 112, sydost: 135, sydsydost: 157, syd: 180, sydsydväst: 202,
     sydväst: 225, västsydväst: 247, 'väst': 270, västnordväst: 292, nordväst: 315, nordnordväst: 337 };
+  var MANE = 'M33 7a8.500 8.500 0 1 0 6 13.500A7.200 7.200 0 0 1 33 7z';
+  function stjarnor(p) { return p.map(function (q, i) { return '<circle class="vkr-stjarna" style="--i:' + i + '" cx="' + q[0] + '" cy="' + q[1] + '" r="' + (i % 2 ? .8 : 1.1) + '" fill="#fff"/>'; }).join(''); }
   function solbage(v, d) {
     if (v.upp == null || v.ned == null) return '';
-    var p = Math.max(0, Math.min(1, (v.nu - v.upp) / (v.ned - v.upp))), a = Math.PI * (1 - p), x = 30 + 24 * Math.cos(a), y = 29 - 24 * Math.sin(a);
+    var p = Math.max(0, Math.min(1, (v.nu - v.upp) / (v.ned - v.upp)));
     return '<div class="vkr-bricka"><svg viewBox="0 0 60 33" aria-hidden="true"><path d="M6 29a24 24 0 0 1 48 0" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="2.5" stroke-dasharray="2 3.4" stroke-linecap="round"/>' +
-      '<path d="M2 29h56" stroke="rgba(255,255,255,.3)" stroke-width="1.5"/><circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="5" fill="' + (v.natt ? '#7f8db3' : '#ffca28') + '"/></svg>' +
+      '<path d="M2 29h56" stroke="rgba(255,255,255,.3)" stroke-width="1.5"/>' +
+      (v.natt ? stjarnor([[17, 20], [22, 11], [44, 14], [41, 24]]) + '<path class="vkr-mane" d="' + MANE + '" fill="#e6ecff"/>' :
+        // Solen står vid horisonten i grundläget och vandrar upp till klockslaget
+        '<g class="vkr-solgang" style="--s:' + (p * 180).toFixed(1) + 'deg"><circle class="vkr-solsken" cx="6" cy="29" r="8.500" fill="#ffca28"/><circle cx="6" cy="29" r="5" fill="#ffd54f"/></g>') + '</svg>' +
       '<b>' + esc(d.sunrise) + '–' + esc(d.sunset) + '</b><span>Sol upp och ned</span></div>';
   }
+  var MOLN = 'M20 19a7 7 0 0 1 1-14 9.500 9.500 0 0 1 18 1.800A6.200 6.200 0 0 1 39 19z';
+  /** Himlen just nu: det som faller, eller sol, måne och moln i uppehåll. */
+  function himmelsikon(d, v) {
+    var faller = d.precipitation > 0, klart = v.vader === 'sol' || v.vader === 'halvklart';
+    if (faller) return '<g class="vkr-moln"><path d="' + MOLN + '" fill="#b3c6e0"/></g>' + (v.vader === 'sno' ?
+      '<g fill="#fff">' + [22, 28, 34, 39].map(function (x, i) { return '<circle class="vkr-flinga" style="--i:' + i + '" cx="' + x + '" cy="22" r="1.700"/>'; }).join('') + '</g>' :
+      '<g stroke="#64b5f6" stroke-width="2.2" stroke-linecap="round">' + [22, 28, 34, 39].map(function (x, i) { return '<path class="vkr-droppe" style="--i:' + i + '" d="M' + x + ' 21l-1.300 4"/>'; }).join('') + '</g>');
+    if (klart && v.natt) return stjarnor([[12, 9], [20, 23], [46, 8], [50, 21], [16, 16]]) + '<path class="vkr-mane" d="' + MANE + '" fill="#e6ecff"/>' + (v.vader === 'sol' ? '' : '<g class="vkr-moln"><path transform="translate(10 13) scale(.8)" d="' + MOLN + '" fill="#a9b8dc"/></g>');
+    if (klart) return '<g class="vkr-stralar" stroke="#ffca28" stroke-width="2.2" stroke-linecap="round">' + [0, 45, 90, 135, 180, 225, 270, 315].map(function (a) { return '<path d="M30 5.500V2.500" transform="rotate(' + a + ' 30 16.500)"/>'; }).join('') + '</g>' +
+      '<circle class="vkr-sol" cx="30" cy="16.500" r="7.500" fill="#ffd54f"/>' + (v.vader === 'sol' ? '' : '<g class="vkr-moln"><path transform="translate(12 12) scale(.85)" d="' + MOLN + '" fill="#eef5ff"/></g>');
+    return '<g class="vkr-moln bak"><path transform="translate(17 1) scale(.75)" d="' + MOLN + '" fill="#8ea6c6"/></g><g class="vkr-moln"><path transform="translate(-6 7)" d="' + MOLN + '" fill="#dbe7f6"/></g>';
+  }
   function brickor(d, v) {
-    var g = GRADER[(d.windDirection || '').toLowerCase()], fukt = Math.round(d.humidity);
+    var g = GRADER[(d.windDirection || '').toLowerCase()], fukt = Math.round(d.humidity), yta = 30 - 27 * fukt / 100, vind = Math.max(.7, 3.2 - (d.windSpeed || 0) * .2);
     return '<div class="vkr-brickor">' +
-      '<div class="vkr-bricka"><svg viewBox="0 0 60 33" aria-hidden="true"><circle cx="30" cy="16.5" r="14.5" fill="none" stroke="rgba(255,255,255,.2)" stroke-width="2"/>' +
+      '<div class="vkr-bricka"><svg viewBox="0 0 60 33" aria-hidden="true" style="--v:' + vind.toFixed(2) + 's">' +
+        '<g fill="none" stroke="#a9d8ff" stroke-width="1.6" stroke-linecap="round">' + ['M1 9h11', 'M46 13h12', 'M3 24h9', 'M45 25h9'].map(function (p, i) { return '<path class="vkr-strak" style="--i:' + i + '" d="' + p + '"/>'; }).join('') + '</g>' +
+        '<circle cx="30" cy="16.5" r="14.5" fill="rgba(10,26,48,.55)" stroke="rgba(255,255,255,.28)" stroke-width="1.6"/><path d="M30 3.500v2.500M30 27v2.500M17 16.500h2.500M40.500 16.500H43" stroke="rgba(255,255,255,.45)" stroke-width="1.3" stroke-linecap="round"/>' +
         (g == null ? '' : '<g class="vkr-pil" style="--g:' + ((g + 180) % 360) + 'deg"><path d="M30 5l5.6 13.4L30 15.6l-5.6 2.8z" fill="#7cc4ff"/><path d="M30 15.6V27" stroke="#7cc4ff" stroke-width="2.2" stroke-linecap="round"/></g>') + '</svg>' +
         '<b>' + tal(d.windSpeed, 1) + ' m/s</b><span>' + (d.windDirection ? 'Vind från ' + esc(d.windDirection.toLowerCase()) : 'Vind') + '</span></div>' +
       '<div class="vkr-bricka"><svg viewBox="0 0 60 33" aria-hidden="true"><defs><clipPath id="vkr-d"><path d="M30 2c6 8 10 12.500 10 18a10 10 0 0 1-20 0c0-5.500 4-10 10-18z"/></clipPath></defs>' +
-        '<g clip-path="url(#vkr-d)"><rect x="18" y="0" width="24" height="33" fill="rgba(255,255,255,.14)"/><rect x="18" y="' + (30 - 27 * fukt / 100).toFixed(1) + '" width="24" height="33" fill="#4dd0e1"/></g></svg>' +
+        // Vattnet står lika högt som luftfuktigheten och skvalpar
+        '<g class="vkr-dropp"><g clip-path="url(#vkr-d)"><rect x="18" y="0" width="24" height="33" fill="rgba(255,255,255,.16)"/><g class="vkr-stiger"><g transform="translate(0 ' + yta.toFixed(1) + ')">' +
+          '<path class="vkr-vag bak" d="M8 0q4-2.600 8 0t8 0 8 0 8 0 8 0 8 0V40H8z" fill="#2aa5bd"/><path class="vkr-vag" d="M8 .8q4-2.600 8 0t8 0 8 0 8 0 8 0 8 0V40H8z" fill="#4dd0e1"/></g></g>' +
+          [[27, 0], [33, 1], [30, 2]].map(function (q) { return '<circle class="vkr-bubbla" style="--i:' + q[1] + '" cx="' + q[0] + '" cy="28" r="1.100" fill="#e6fbff"/>'; }).join('') + '</g>' +
+          '<path d="M30 2c6 8 10 12.500 10 18a10 10 0 0 1-20 0c0-5.500 4-10 10-18z" fill="none" stroke="rgba(190,240,255,.65)" stroke-width="1.2"/><path d="M24 20a6 6 0 0 0 3 5.200" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="1.500" stroke-linecap="round"/></g></svg>' +
         '<b>' + fukt + ' %</b><span>Luftfuktighet</span></div>' +
-      '<div class="vkr-bricka"><svg viewBox="0 0 60 33" aria-hidden="true"><path d="M20 19a7 7 0 0 1 1-14 9.500 9.500 0 0 1 18 1.800A6.200 6.200 0 0 1 39 19z" fill="' + (d.precipitation > 0 ? '#9fb4d0' : 'rgba(255,255,255,.28)') + '"/>' +
-        (d.precipitation > 0 ? '<g class="vkr-droppar" stroke="#64b5f6" stroke-width="2.4" stroke-linecap="round"><path d="M23 23l-1.600 5"/><path d="M30 23l-1.600 5"/><path d="M37 23l-1.600 5"/></g>' : '') + '</svg>' +
+      '<div class="vkr-bricka"><svg viewBox="0 0 60 33" aria-hidden="true">' + himmelsikon(d, v) + '</svg>' +
         '<b>' + (d.precipitation > 0 ? tal(d.precipitation, 1) + ' mm' : 'Uppehåll') + '</b><span>' + (d.precipitation > 0 ? esc(d.precipitationDescription) : 'Nederbörd nu') + '</span></div>' +
       solbage(v, d) + '</div>';
   }
@@ -269,6 +292,41 @@
     }).catch(function () { /* utan WebGL: siffrorna räcker */ });
   }
 
+  // ─── Startvyn ─────────────────────────────────────────────────────────────────
+  // Pluginets egen knapp får en scen med figuren ovanför sig, och huvudet en ikon som rör sig.
+  // Knappen, dess onclick och alla id:n är orörda.
+  function startvy(steg) {
+    var knapp = steg.querySelector('.vk-start-btn'), widget = document.getElementById(steg.id.replace('-step-start', '-widget'));
+    if (!knapp || steg.classList.contains('vkr-start')) return;
+    if (widget) {
+      widget.classList.add('vkr-app');
+      var ikoner = widget.querySelector('.vk-header-icons');
+      if (ikoner) {
+        ikoner.setAttribute('aria-hidden', 'true');
+        ikoner.innerHTML = '<svg viewBox="8 0 44 33">' + himmelsikon({ precipitation: 0 }, { vader: 'halvklart' }) + '</svg>';
+      }
+    }
+    steg.classList.add('vkr-start');
+    var scenruta = document.createElement('div'); scenruta.className = 'vkr-startscen'; scenruta.setAttribute('aria-hidden', 'true'); scenruta.innerHTML = '<span class="vkr-yta"></span>';
+    var text = document.createElement('div'); text.className = 'vkr-starttext'; text.innerHTML = '<strong>Vad ska du ha på dig idag?</strong><span>Vi kollar vädret där du är och föreslår kläder för vägen dit.</span>';
+    steg.insertBefore(text, steg.firstChild); steg.insertBefore(scenruta, text);
+    knapp.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.600A2.600 2.600 0 1 1 12 6.400a2.600 2.600 0 0 1 0 5.200z"/></svg><span>Hämta klädförslag</span>';
+
+    new IntersectionObserver(function (e, o) {
+      if (!e[e.length - 1].isIntersecting) return;
+      o.disconnect();
+      if (!window.vk3d) return scenruta.remove();
+      window.vk3d.ladda().then(function (T) {
+        var h = new Date().getHours(), scen = vaderscen(T, window.vk3d.verkstad(T).delar, { temperature: 12, windSpeed: 3 }, { vader: 'halvklart', natt: h < 7 || h > 20 },
+          { jacka: '#4db6ac', halsduk: true }, 'cykel', true);
+        if (h < 7 || h > 20) scenruta.setAttribute('data-natt', '');
+        scen.nara = true;
+        window.vk3d.ritare(T, scenruta, [{ el: scenruta.firstChild, scen: scen }]);
+        requestAnimationFrame(function () { scenruta.classList.add('vkr-tand'); });
+      }).catch(function () { scenruta.remove(); });                 // utan WebGL: texten och knappen räcker
+    }).observe(steg);
+  }
+
   function stil() {
     var s = document.createElement('style');
     s.textContent =
@@ -288,9 +346,23 @@
       '.vkr-brickor{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:10px 0 14px;perspective:800px;}' +
       '.vkr-bricka{display:flex;flex-direction:column;align-items:center;text-align:center;padding:11px 6px 10px;border-radius:14px;color:#eaf4ff;background:linear-gradient(180deg,#1f4470,#122a48);border:1px solid rgba(125,190,255,.22);' +
         'box-shadow:0 3px 0 #0a1a30,0 10px 18px rgba(4,12,28,.3),inset 0 1px 0 rgba(255,255,255,.13);transition:transform .25s;}' +
-      '.vkr-bricka:hover{transform:translateY(-3px) rotateX(9deg);}.vkr-bricka svg{width:60px;height:33px;margin-bottom:5px;}.vkr-bricka b{font-size:14px;white-space:nowrap;}.vkr-bricka span{font-size:11.5px;line-height:1.3;color:#b4d7f7;margin-top:2px;}' +
+      '.vkr-bricka:hover{transform:translateY(-3px) rotateX(9deg);}.vkr-bricka svg{width:88px;height:48px;margin-bottom:6px;overflow:visible;}.vkr-bricka b{font-size:14px;white-space:nowrap;}.vkr-bricka span{font-size:11.5px;line-height:1.3;color:#b4d7f7;margin-top:2px;}' +
       '.vkr-pil{transform:rotate(var(--g));transform-origin:30px 16.5px;animation:vkr-pil 3.4s ease-in-out infinite;}@keyframes vkr-pil{0%,100%{transform:rotate(calc(var(--g) - 5deg));}50%{transform:rotate(calc(var(--g) + 5deg));}}' +
-      '.vkr-droppar{animation:vkr-droppar 1s linear infinite;}@keyframes vkr-droppar{0%{transform:translateY(-3px);opacity:0;}40%{opacity:1;}100%{transform:translateY(3px);opacity:0;}}' +
+      '.vkr-strak{animation:vkr-strak var(--v) linear infinite;animation-delay:calc(var(--i)*var(--v)*-.27);}@keyframes vkr-strak{0%{transform:translateX(-7px);opacity:0;}45%{opacity:.9;}100%{transform:translateX(8px);opacity:0;}}' +
+      '.vkr-dropp{transform-origin:30px 32px;animation:vkr-dropp 3.6s ease-in-out infinite;}@keyframes vkr-dropp{0%,100%{transform:rotate(-3deg);}50%{transform:rotate(3deg) scaleY(1.03);}}' +
+      '.vkr-stiger{animation:vkr-stiger 1.6s cubic-bezier(.2,.8,.3,1) backwards;}@keyframes vkr-stiger{from{transform:translateY(30px);}}' +
+      '.vkr-vag{animation:vkr-vag 2.2s linear infinite;}.vkr-vag.bak{animation-duration:3.4s;animation-direction:reverse;}@keyframes vkr-vag{from{transform:translateX(0);}to{transform:translateX(-16px);}}' +
+      '.vkr-vag{transform-box:view-box;}.vkr-bubbla{opacity:0;animation:vkr-bubbla 2.7s ease-in infinite;animation-delay:calc(var(--i)*.9s);}@keyframes vkr-bubbla{0%{transform:translateY(0);opacity:0;}20%{opacity:.9;}100%{transform:translateY(-13px);opacity:0;}}' +
+      '.vkr-moln{animation:vkr-moln 5s ease-in-out infinite;}.vkr-moln.bak{animation-duration:7s;animation-direction:reverse;}@keyframes vkr-moln{0%,100%{transform:translateX(-3px);}50%{transform:translateX(4px);}}' +
+      '.vkr-stralar{transform-origin:30px 16.5px;animation:vkr-snurr 14s linear infinite;}@keyframes vkr-snurr{to{transform:rotate(360deg);}}' +
+      '.vkr-sol{transform-origin:30px 16.5px;filter:drop-shadow(0 0 4px rgba(255,202,40,.9));animation:vkr-puls 2.6s ease-in-out infinite;}@keyframes vkr-puls{50%{transform:scale(1.1);}}' +
+      '.vkr-mane{transform-origin:30px 16px;filter:drop-shadow(0 0 4px rgba(200,215,255,.8));animation:vkr-mane 5s ease-in-out infinite;}@keyframes vkr-mane{0%,100%{transform:rotate(-7deg);}50%{transform:rotate(7deg);}}' +
+      '.vkr-stjarna{animation:vkr-blink 2.4s ease-in-out infinite;animation-delay:calc(var(--i)*-.7s);}@keyframes vkr-blink{50%{opacity:.15;}}' +
+      '.vkr-droppe{animation:vkr-droppe .9s linear infinite;animation-delay:calc(var(--i)*-.37s);}@keyframes vkr-droppe{0%{transform:translate(1px,-3px);opacity:0;}30%{opacity:1;}100%{transform:translate(-2px,7px);opacity:0;}}' +
+      '.vkr-flinga{animation:vkr-flinga 2.6s linear infinite;animation-delay:calc(var(--i)*-.8s);}@keyframes vkr-flinga{0%{transform:translate(0,-3px);opacity:0;}25%{opacity:1;}50%{transform:translate(2.5px,3px);}100%{transform:translate(-1px,10px);opacity:0;}}' +
+      '.vkr-solgang{transform:rotate(var(--s));transform-origin:30px 29px;animation:vkr-solgang 1.8s cubic-bezier(.3,.7,.3,1) backwards;}@keyframes vkr-solgang{from{transform:rotate(0);}}' +
+      '.vkr-solsken{opacity:.35;animation:vkr-sken 2.6s ease-in-out infinite;}@keyframes vkr-sken{50%{opacity:.12;}}' +
+      '.vkr-timme .vkr-ikon,.vkr-dag .vkr-ikon{animation:vkr-gunga 3.2s ease-in-out infinite;animation-delay:calc(var(--i)*-.55s);}@keyframes vkr-gunga{0%,100%{transform:translateY(1.5px) rotate(-4deg);}50%{transform:translateY(-2px) rotate(4deg);}}' +
       '.vkr-pa .vk-outfit{border-radius:18px;border:1px solid rgba(125,190,255,.22);box-shadow:0 14px 32px rgba(4,12,28,.35);}' +
       '.vkr-chips{display:flex;flex-wrap:wrap;gap:7px;margin:2px 0 12px;}.vkr-chips span{padding:6px 11px;border-radius:12px;font-size:13px;font-weight:700;color:#fff;background:linear-gradient(180deg,#2f6aa8,#1d4674);box-shadow:0 2px 0 #0d2542,inset 0 1px 0 rgba(255,255,255,.2);' +
         'animation:vkr-in .45s cubic-bezier(.2,.9,.3,1.2) backwards;animation-delay:calc(.25s + var(--i)*70ms);}' +
@@ -311,7 +383,26 @@
       '@keyframes vkr-in{from{opacity:0;transform:translateY(12px) scale(.95);}}' +
       '@media(max-width:430px){.vkr-hjalte{height:290px;}.vkr-matare{left:15px;top:15px;}.vkr-grad{font-size:66px;letter-spacing:-3px;}.vkr-lage{font-size:17px;}.vkr-brickor{grid-template-columns:repeat(2,minmax(0,1fr));}' +
         '.vkr-dag{grid-template-columns:62px 26px 28px minmax(40px,1fr) 28px;row-gap:1px;}.vkr-plagg{grid-column:2/-1;}}' +
-      '@media(prefers-reduced-motion:reduce){.vkr *,.vkr-efter *,.vkr-chips span{animation:none!important;transition:none!important;}}';
+      // Startvyn, huvudet och rutorna runt omkring
+      '.vkr-app .vk-header{gap:14px;padding:14px 16px;border-radius:18px;border:1px solid rgba(125,190,255,.26);background:radial-gradient(90% 160% at 0 0,#2f69ad 0%,#17365f 48%,#0c1c34 100%);box-shadow:0 12px 30px rgba(4,12,28,.4),inset 0 1px 0 rgba(255,255,255,.14);}' +
+      '.vkr-app .vk-header-icons{flex:none;width:58px;height:50px;overflow:visible;background:none;-webkit-mask:none;mask:none;}.vkr-app .vk-header-icons::before,.vkr-app .vk-header-icons::after{display:none;}.vkr-app .vk-header-icons svg{display:block;width:58px;height:50px;overflow:visible;}' +
+      '.vkr-app .vk-header-title{font-size:21px;font-weight:800;}.vkr-app .vk-header-sub{font-size:13px;line-height:1.6;color:#cbe3fb;}' +
+      '.vkr-app .vk-groq-badge{background:rgba(255,202,40,.16);border:1px solid rgba(255,202,40,.5);color:#ffe082!important;animation:none;white-space:nowrap;}' +
+      '.vkr-start{position:relative;overflow:hidden;padding:0 18px 22px;border-radius:20px;text-align:center;color:#fff;border:1px solid rgba(125,190,255,.26);background:radial-gradient(120% 90% at 50% 0,#2b66ab 0%,#143157 52%,#0a1729 100%);box-shadow:0 16px 40px rgba(4,12,28,.45),inset 0 1px 0 rgba(255,255,255,.12);}' +
+      '.vkr-startscen{position:relative;height:256px;margin:0 -18px 8px;}.vkr-startscen .vkf-duk{position:absolute;inset:0;opacity:0;transition:opacity .7s;pointer-events:none;}.vkr-startscen.vkr-tand .vkf-duk{opacity:1;}' +
+      '.vkr-starttext{padding-top:14px;}.vkr-startscen+.vkr-starttext{padding-top:0;}.vkr-starttext strong{display:block;text-wrap:balance;font-size:clamp(19px,5.3vw,22px);line-height:1.25;font-weight:800;}.vkr-starttext span{display:block;max-width:34ch;margin:6px auto 18px;font-size:14.5px;line-height:1.5;color:#cbe3fb;}' +
+      '.vkr-start .vk-start-btn{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;gap:10px;width:100%;max-width:340px;min-height:58px;margin:0 auto;padding:14px 22px;border:0;border-radius:16px;cursor:pointer;color:#2b1a00;font-size:18px;font-weight:800;letter-spacing:0;text-transform:none;text-shadow:none;' +
+        'background:linear-gradient(180deg,#ffe27a 0%,#ffca28 45%,#ffa31a 100%);animation:vkr-glod 2.8s ease-in-out infinite;transition:transform .15s,filter .2s;}' +
+      '@keyframes vkr-glod{0%,100%{box-shadow:0 4px 0 #a86400,0 10px 22px rgba(4,12,28,.4),0 0 16px rgba(255,202,40,.35),inset 0 1px 0 rgba(255,255,255,.7);}50%{box-shadow:0 4px 0 #a86400,0 10px 22px rgba(4,12,28,.4),0 0 38px rgba(255,202,40,.75),inset 0 1px 0 rgba(255,255,255,.7);}}' +
+      '.vkr-start .vk-start-btn svg{flex:none;width:24px;height:24px;fill:#2b1a00;transform-origin:50% 100%;animation:vkr-nal 2.8s ease-in-out infinite;}@keyframes vkr-nal{0%,55%,100%{transform:none;}65%{transform:translateY(-5px);}75%{transform:scaleY(.88);}84%{transform:translateY(-2px);}}' +
+      '.vkr-start .vk-start-btn::after{content:"";position:absolute;inset:0 auto 0 0;width:38%;height:auto;border:0;border-radius:0;opacity:1;background:linear-gradient(100deg,transparent,rgba(255,255,255,.6),transparent);transform:translateX(-160%) skewX(-18deg);animation:vkr-glans 4.2s ease-in-out infinite;}@keyframes vkr-glans{0%,60%{transform:translateX(-160%) skewX(-18deg);}100%{transform:translateX(420%) skewX(-18deg);}}' +
+      '.vkr-start .vk-start-btn:hover{transform:translateY(-2px);filter:brightness(1.06);}.vkr-start .vk-start-btn:active{transform:translateY(4px);}.vkr-start .vk-start-btn:focus-visible{outline:3px solid #fff;outline-offset:3px;}' +
+      '.vkr-app [id$="-loading-gps"],.vkr-app [id$="-no-gps"]{padding:22px 18px!important;border-radius:20px!important;border:1px solid rgba(125,190,255,.26)!important;background:radial-gradient(120% 90% at 50% 0,#24508a 0%,#12294a 52%,#0a1729 100%)!important;box-shadow:0 14px 38px rgba(4,12,28,.4);}' +
+      '.vkr-app [id$="-loading-gps"] p{color:#e3f2fd!important;font-size:15px!important;font-weight:600;}.vkr-app .vk-spinner{border-color:rgba(255,202,40,.22);border-top-color:#ffca28;filter:drop-shadow(0 0 8px rgba(255,202,40,.6));}' +
+      '.vkr-app [id$="-city-input"]{min-width:0;min-height:48px;box-sizing:border-box;border-radius:13px!important;border:1px solid rgba(125,190,255,.45)!important;background:rgba(6,16,32,.65)!important;font-size:16px!important;}.vkr-app [id$="-city-input"]:focus{border-color:#ffca28!important;box-shadow:0 0 0 3px rgba(255,202,40,.25);}' +
+      '.vkr-app [id$="-no-gps"] button{min-height:48px;border-radius:13px!important;font-weight:800!important;color:#2b1a00!important;background:linear-gradient(180deg,#ffe27a,#ffa726)!important;border:0!important;box-shadow:0 3px 0 #a86400;}.vkr-app [id$="-no-gps"] button[onclick*="_start"]{width:100%;color:#e3f2fd!important;background:rgba(255,255,255,.08)!important;border:1px solid rgba(125,190,255,.45)!important;box-shadow:none;}.vkr-app [id$="-city-input"]::placeholder{color:#a9c4e0;}.vkr-app [id$="-city-error"]{color:#ffb4ab!important;}' +
+      '.vkr-app [id$="-error"]:not([id$="-city-error"]){border-radius:16px!important;border:1px solid rgba(239,83,80,.55)!important;}' +
+      '@media(prefers-reduced-motion:reduce){.vkr-app *,.vkr-app *::after{animation:none!important;transition:none!important;}.vkr *,.vkr-efter *,.vkr-chips span{animation:none!important;transition:none!important;}}';
     document.head.appendChild(s);
   }
 
@@ -319,6 +410,7 @@
     var rutor = document.querySelectorAll('[id^="vk_"][id$="-result"]');
     if (!rutor.length || !window.MutationObserver) return;
     stil();
+    document.querySelectorAll('[id^="vk_"][id$="-step-start"]').forEach(startvy);
     rutor.forEach(function (res) {
       var syntes = false;
       function kolla() { var syns = res.style.display !== 'none'; if (syns && !syntes) visa(res); syntes = syns; }
