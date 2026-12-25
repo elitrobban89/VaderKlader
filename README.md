@@ -57,7 +57,7 @@ Widgeten har en animerad rubrikrad med rullande väderikoner (☀️ 🌤️ �
 - **Nederbördsmängd** — visar mm bredvid beskrivningen när det regnar/snöar, t.ex. "Lätt regn (0.4 mm)"
 - **6-timmarsprognos** — horisontell remsa visar "Om Xh", ikon, temperatur, regnchans (%) och vindstyrka (m/s) för nästa 6 timmar
 - **Veckoprognos med klädförslag** — 5-dagarsöversikt med dagsnamn (Idag/Imorgon/Mån/Tis…), väderikon, max- och min-temperatur, samt ett kort regelbaserat klädtips per dag baserat på maxtemperatur och vädertyp (t.ex. "Tröja + jacka", "T-shirt + regnjacka", "Vinterjacka + stövlar") — genereras på backend utan extra AI-anrop
-- **Soluppgång/solnedgång** — visas i väderkortet med klockslag från Open-Meteo daily
+- **Soluppgång/solnedgång** — visas i väderkortet med klockslag från Open-Meteo daily. Norr om polcirkeln står det **Polarnatt** eller **Midnattssol** när solen inte går upp eller ned
 - **Transport-emojis** — färdmedelsetiketter inkluderar emoji: Buss 🚌, Tåg 🚆, Spårvagn 🚋, Tunnelbana 🚇, Cykel 🚲, Bil 🚗, Gång 🚶, Flyg ✈️
 - **Laddningsspinners** — CSS-spinner visas under GPS-hämtning och klädförslagsgenerering
 - **Naturlig prognos i AI-svar** — kommande regn/snö nämns i klädråden utan att duplicera varningsrutan

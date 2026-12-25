@@ -28,7 +28,9 @@
     if (beskrivet) v = /dimma/.test(txt) ? 'dimma' : /åska/.test(txt) ? 'aska' : /snö/.test(txt) ? 'sno' : 'regn';
     else if (d.precipitation > 0) v = d.temperature < 0 ? 'sno' : 'regn';
     else v = /🌫/.test(ikon) ? 'dimma' : /☀|🌞/.test(ikon) ? 'sol' : /🌤|⛅|🌥/.test(ikon) ? 'halvklart' : 'moln';
-    return { vader: v, natt: upp != null && ned != null ? m < upp || m > ned : nu.getHours() < 7 || nu.getHours() > 20,
+    // 00:00–00:00 är polarnatt och 00:00–24:00 midnattssol (OpenMeteoService)
+    var polar = upp != null && upp === ned ? 'natt' : upp === 0 && ned === 1440 ? 'sol' : '';
+    return { vader: v, polar: polar, natt: polar ? polar === 'natt' : upp != null && ned != null ? m < upp || m > ned : nu.getHours() < 7 || nu.getHours() > 20,
       text: { sol: 'Klart', halvklart: 'Halvklart', moln: 'Molnigt' }[v] || (beskrivet ? d.precipitationDescription : 'Nederbörd'),
       mangd: Math.min(1, (/kraftig/.test(txt) ? .8 : /lätt|dugg/.test(txt) ? .35 : .5) + (d.precipitation || 0) / 6), upp: upp, ned: ned, nu: m };
   }
@@ -203,13 +205,14 @@
   function stjarnor(p) { return p.map(function (q, i) { return '<circle class="vkr-stjarna" style="--i:' + i + '" cx="' + q[0] + '" cy="' + q[1] + '" r="' + (i % 2 ? .8 : 1.1) + '" fill="#fff"/>'; }).join(''); }
   function solbage(v, d) {
     if (v.upp == null || v.ned == null) return '';
-    var p = Math.max(0, Math.min(1, (v.nu - v.upp) / (v.ned - v.upp)));
+    var p = v.polar ? .5 : Math.max(0, Math.min(1, (v.nu - v.upp) / (v.ned - v.upp)));
     return '<div class="vkr-bricka"><svg viewBox="0 0 60 33" aria-hidden="true"><path d="M6 29a24 24 0 0 1 48 0" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="2.5" stroke-dasharray="2 3.4" stroke-linecap="round"/>' +
       '<path d="M2 29h56" stroke="rgba(255,255,255,.3)" stroke-width="1.5"/>' +
       (v.natt ? stjarnor([[17, 20], [22, 11], [44, 14], [41, 24]]) + '<path class="vkr-mane" d="' + MANE + '" fill="#e6ecff"/>' :
         // Solen står vid horisonten i grundläget och vandrar upp till klockslaget
         '<g class="vkr-solgang" style="--s:' + (p * 180).toFixed(1) + 'deg"><circle class="vkr-solsken" cx="6" cy="29" r="8.500" fill="#ffca28"/><circle cx="6" cy="29" r="5" fill="#ffd54f"/></g>') + '</svg>' +
-      '<b>' + esc(d.sunrise) + '–' + esc(d.sunset) + '</b><span>Sol upp och ned</span></div>';
+      (v.polar ? '<b>' + (v.polar === 'natt' ? 'Polarnatt' : 'Midnattssol') + '</b><span>Solen går inte ' + (v.polar === 'natt' ? 'upp' : 'ned') + '</span></div>' :
+        '<b>' + esc(d.sunrise) + '–' + esc(d.sunset) + '</b><span>Sol upp och ned</span></div>');
   }
   var MOLN = 'M20 19a7 7 0 0 1 1-14 9.500 9.500 0 0 1 18 1.800A6.200 6.200 0 0 1 39 19z';
   /** Himlen just nu: det som faller, eller sol, måne och moln i uppehåll. */

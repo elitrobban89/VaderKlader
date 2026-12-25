@@ -2,6 +2,9 @@ package com.vaderklader.service;
 
 import com.vaderklader.model.WeatherData;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -75,12 +78,30 @@ class MetNorwayServiceTest {
     }
 
     @Test
-    void midnattssolOchPolarnattGerRattMorker() {
+    void midnattssolOchPolarnattGerRattMorker() throws Exception {
         ZoneId z = ZoneId.of("Europe/Stockholm");
         String[] juni = MetNorwayService.sunTimes(LocalDate.of(2026, 6, 21), 68.35, 18.83, z);     // Abisko
         assertThat(juni).containsExactly("2026-06-21T00:00", "2026-06-21T23:59");
         String[] december = MetNorwayService.sunTimes(LocalDate.of(2026, 12, 21), 68.35, 18.83, z);
         assertThat(december).containsExactly("2026-12-21T23:59", "2026-12-21T00:00");
+
+        // Appen får samma klockslag från båda källorna. Open-Meteo ger 00:00 i båda fallen,
+        // och bara datumet på solnedgången skiljer dem åt.
+        assertThat(soltider("2026-12-21T23:59", "2026-12-21T00:00")).containsExactly("00:00", "00:00");
+        assertThat(soltider("2026-12-25T00:00", "2026-12-25T00:00")).containsExactly("00:00", "00:00");
+        assertThat(soltider("2026-06-21T00:00", "2026-06-21T23:59")).containsExactly("00:00", "24:00");
+        assertThat(soltider("2026-06-21T00:00", "2026-06-22T00:00")).containsExactly("00:00", "24:00");
+        // Solnedgång strax efter midnatt är en vanlig natt, inte polarnatt
+        assertThat(soltider("2026-05-25T01:40", "2026-05-26T00:10")).containsExactly("01:40", "00:10");
+    }
+
+    /** Dagens soltider så som appen får dem, när källan ger de här råvärdena. */
+    private String[] soltider(String upp, String ned) throws Exception {
+        ObjectNode rot = (ObjectNode) new ObjectMapper().readTree(met.toOpenMeteoJson(fixture(), 59.3, 18.1, NOW));
+        ((ArrayNode) rot.get("daily").get("sunrise")).set(0, upp);
+        ((ArrayNode) rot.get("daily").get("sunset")).set(0, ned);
+        WeatherData d = openMeteo.parseResponse(rot.toString());
+        return new String[] {d.getSunrise(), d.getSunset()};
     }
 
     @Test

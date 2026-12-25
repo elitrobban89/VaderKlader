@@ -109,6 +109,16 @@ public class OpenMeteoService {
         String sunsetRaw  = root.get("daily").get("sunset").get(0).asString("");
         String sunrise = sunriseRaw.length() >= 16 ? sunriseRaw.substring(11, 16) : "";
         String sunset  = sunsetRaw.length()  >= 16 ? sunsetRaw.substring(11, 16)  : "";
+        if (!sunrise.isEmpty() && !sunset.isEmpty()) {
+            // Klockslagen ensamma skiljer inte polarnatt från midnattssol: Open-Meteo ger 00:00
+            // för båda, och bara datumet på solnedgången (samma dag eller nästa) säger vilket
+            // det är. Polarnatt skickas som 00:00–00:00 och midnattssol som 00:00–24:00.
+            boolean polarnatt = sunsetRaw.compareTo(sunriseRaw) <= 0;
+            boolean midnattssol = sunrise.equals("00:00") && !polarnatt
+                    && (sunset.equals("00:00") || sunset.equals("23:59"));
+            if (polarnatt)        { sunrise = "00:00"; sunset = "00:00"; }
+            else if (midnattssol) { sunset = "24:00"; }
+        }
 
         List<WeatherData.HourlyForecast> hourlyForecast = extractHourlyForecast(root);
         List<WeatherData.DailyForecast> dailyForecast = extractDailyForecast(root);
