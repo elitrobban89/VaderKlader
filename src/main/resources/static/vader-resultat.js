@@ -16,10 +16,13 @@
   var lugnt = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
-  function tal(x, d) { return Number(x).toFixed(d || 0).replace('.', ',').replace(/^-/, '−'); }
+  function tal(x, d) { return Number(x).toFixed(d || 0).replace('.', ',').replace(/^-(?=.*[1-9])/, '−').replace('-', ''); }
 
   // ─── Tolka svaret ──────────────────────────────────────────────────────────────
   function minuter(t) { var m = /^(\d{1,2}):(\d{2})/.exec(t || ''); return m ? +m[1] * 60 + +m[2] : null; }
+  function arNatt(polar, upp, ned, m) {
+    return polar ? polar === 'natt' : upp != null && ned != null ? m < upp || m > ned : m < 420 || m >= 1260;
+  }
   function tolka(d) {
     var ikon = d.hourlyForecast && d.hourlyForecast[0] ? d.hourlyForecast[0].icon : '', txt = (d.precipitationDescription || '').toLowerCase(),
         nu = new Date(), m = nu.getHours() * 60 + nu.getMinutes(), upp = minuter(d.sunrise), ned = minuter(d.sunset),
@@ -30,7 +33,7 @@
     else v = /🌫/.test(ikon) ? 'dimma' : /☀|🌞/.test(ikon) ? 'sol' : /🌤|⛅|🌥/.test(ikon) ? 'halvklart' : 'moln';
     // 00:00–00:00 är polarnatt och 00:00–24:00 midnattssol (OpenMeteoService)
     var polar = upp != null && upp === ned ? 'natt' : upp === 0 && ned === 1440 ? 'sol' : '';
-    return { vader: v, polar: polar, natt: polar ? polar === 'natt' : upp != null && ned != null ? m < upp || m > ned : nu.getHours() < 7 || nu.getHours() > 20,
+    return { vader: v, polar: polar, natt: arNatt(polar, upp, ned, m),
       text: { sol: 'Klart', halvklart: 'Halvklart', moln: 'Molnigt' }[v] || (beskrivet ? d.precipitationDescription : 'Nederbörd'),
       mangd: Math.min(1, (/kraftig/.test(txt) ? .8 : /lätt|dugg/.test(txt) ? .35 : .5) + (d.precipitation || 0) / 6), upp: upp, ned: ned, nu: m };
   }
@@ -218,7 +221,9 @@
   /** Himlen just nu: det som faller, eller sol, måne och moln i uppehåll. */
   function himmelsikon(d, v) {
     var faller = d.precipitation > 0, klart = v.vader === 'sol' || v.vader === 'halvklart';
-    if (faller) return '<g class="vkr-moln"><path d="' + MOLN + '" fill="#b3c6e0"/></g>' + (v.vader === 'sno' ?
+    if (v.vader === 'dimma' && !faller) return '<g class="vkr-moln"><path transform="translate(3 -3) scale(.9)" d="' + MOLN + '" fill="#c3d0df"/></g><g fill="none" stroke="#e3ebf4" stroke-width="2.4" stroke-linecap="round">' +
+      ['M13 19h30', 'M19 24.500h30', 'M11 30h27'].map(function (p, i) { return '<path class="vkr-slinga" style="--i:' + i + '" d="' + p + '"/>'; }).join('') + '</g>';
+    if (faller) return (v.vader === 'aska' ? '<path class="vkr-blixt" d="M32 17l-6 8.500h4.500L28 33l8.500-10H32l3-6z" fill="#ffd54f"/>' : '') + '<g class="vkr-moln"><path d="' + MOLN + '" fill="#b3c6e0"/></g>' + (v.vader === 'sno' ?
       '<g fill="#fff">' + [22, 28, 34, 39].map(function (x, i) { return '<circle class="vkr-flinga" style="--i:' + i + '" cx="' + x + '" cy="22" r="1.700"/>'; }).join('') + '</g>' :
       '<g stroke="#64b5f6" stroke-width="2.2" stroke-linecap="round">' + [22, 28, 34, 39].map(function (x, i) { return '<path class="vkr-droppe" style="--i:' + i + '" d="M' + x + ' 21l-1.300 4"/>'; }).join('') + '</g>');
     if (klart && v.natt) return stjarnor([[12, 9], [20, 23], [46, 8], [50, 21], [16, 16]]) + '<path class="vkr-mane" d="' + MANE + '" fill="#e6ecff"/>' + (v.vader === 'sol' ? '' : '<g class="vkr-moln"><path transform="translate(10 13) scale(.8)" d="' + MOLN + '" fill="#a9b8dc"/></g>');
@@ -245,27 +250,85 @@
         '<b>' + (d.precipitation > 0 ? tal(d.precipitation, 1) + ' mm' : 'Uppehåll') + '</b><span>' + (d.precipitation > 0 ? esc(d.precipitationDescription) : 'Nederbörd nu') + '</span></div>' +
       solbage(v, d) + '</div>';
   }
-  function timmar(lista) {
+  // ─── Timmarna och veckan ──────────────────────────────────────────────────────
+  /** Prognosens emoji (weatherCodeToIcon i OpenMeteoService) som väderslag. Tomt = okänd, då visas emojin. */
+  function slag(ikon) {
+    ikon = ikon || '';
+    return /⛈/.test(ikon) ? 'aska' : /🌧|🌦/.test(ikon) ? 'regn' : /❄/.test(ikon) ? 'sno' : /🌫/.test(ikon) ? 'dimma' : /☀/.test(ikon) ? 'sol' : /🌤/.test(ikon) ? 'halvklart' : /☁/.test(ikon) ? 'moln' : '';
+  }
+  function prognosikon(ikon, natt) {
+    var w = slag(ikon);
+    return '<span class="vkr-ikon">' + (w ? '<svg viewBox="0 0 60 35" aria-hidden="true">' + himmelsikon({ precipitation: w === 'regn' || w === 'sno' || w === 'aska' ? 1 : 0 }, { vader: w, natt: natt }) + '</svg>' : esc(ikon)) + '</span>';
+  }
+  // Samma grad har samma färg i kurvan och i veckans staplar
+  var SKALA = [[-15, 150, 150, 255], [-5, 90, 169, 255], [3, 77, 208, 225], [10, 123, 216, 143], [17, 255, 213, 79], [24, 255, 159, 67], [30, 255, 107, 94]];
+  function tempfarg(t) {
+    for (var i = 1; i < SKALA.length - 1 && t > SKALA[i][0]; i++);
+    var a = SKALA[i - 1], b = SKALA[i], k = Math.max(0, Math.min(1, (t - a[0]) / (b[0] - a[0])));
+    return 'rgb(' + [1, 2, 3].map(function (n) { return Math.round(a[n] + (b[n] - a[n]) * k); }).join(',') + ')';
+  }
+  /** Regn eller snö genom hela rutan: tätare ju större risken är, snedare ju mer det blåser. */
+  function fall(w, risk, vind) {
+    if (w !== 'regn' && w !== 'sno' && w !== 'aska') return '';
+    var ut = '', antal = 4 + Math.round(risk / 100 * 10);
+    for (var i = 0; i < antal; i++) ut += '<i style="left:' + (i * 37 + 9) % 100 + '%;--d:' + -(i * .71 % 1).toFixed(2) + '"></i>';
+    return '<span class="vkr-fall ' + (w === 'sno' ? 'sno' : 'regn') + '" style="transform:rotate(' + Math.min(28, vind * 2).toFixed(0) + 'deg)">' + ut + '</span>' + (w === 'aska' ? '<span class="vkr-sken"></span>' : '');
+  }
+  var OVAN = 66;                                                              // klockslag + ikon ovanför kurvan, samma i stil()
+  function timmar(lista, v) {
     if (!lista || lista.length < 2) return '';
     var T = lista.map(function (h) { return h.temperature; }), lo = Math.min.apply(0, T), sp = Math.max(2, Math.max.apply(0, T) - lo), n = lista.length,
-        p = T.map(function (t, i) { return [(i + .5) / n * 600, 46 - (t - lo) / sp * 32]; });
+        p = T.map(function (t, i) { return [(i + .5) / n * 600, 62 - (t - lo) / sp * 34]; });
     var linje = p.map(function (q, i) { if (!i) return 'M' + q[0] + ' ' + q[1].toFixed(1); var f = p[i - 1], m = (f[0] + q[0]) / 2; return 'C' + m + ' ' + f[1].toFixed(1) + ' ' + m + ' ' + q[1].toFixed(1) + ' ' + q[0] + ' ' + q[1].toFixed(1); }).join('');
-    return '<section class="vkr-ruta"><h4>Närmaste timmarna</h4><div class="vkr-timmar" style="--n:' + n + '">' +
-      '<svg class="vkr-kurva" viewBox="0 0 600 60" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="vkr-g" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#ffca28" stop-opacity=".45"/><stop offset="1" stop-color="#ffca28" stop-opacity="0"/></linearGradient></defs>' +
-        '<path d="' + linje + 'L' + p[n - 1][0] + ' 60L' + p[0][0] + ' 60Z" fill="url(#vkr-g)"/><path d="' + linje + '" fill="none" stroke="#ffca28" stroke-width="3" vector-effect="non-scaling-stroke" stroke-linecap="round"/></svg>' +
+    // Ljuspunkten följer samma kurva: x går jämnt mellan två timmar, y mjukt
+    var steg = [], N = (n - 1) * 8;
+    for (var s = 0; s <= N; s++) {
+      var a = Math.min(n - 2, Math.floor(s / 8)), u = s / 8 - a, w = u;
+      for (var r = 0; r < 6; r++) w -= (1.5 * w * (1 - w) + w * w * w - u) / (1.5 - 3 * w + 3 * w * w);   // kurvans parameter vid x = u
+      steg.push((8 + s / N * 72).toFixed(2) + '%{opacity:1;transform:translate(' + ((p[a][0] + (p[a + 1][0] - p[a][0]) * u) / 6).toFixed(2) + '%,' + (p[a][1] + (p[a + 1][1] - p[a][1]) * w * w * (3 - 2 * w)).toFixed(1) + 'px);}');
+    }
+    var borjan = 'transform:translate(' + (p[0][0] / 6).toFixed(2) + '%,' + p[0][1].toFixed(1) + 'px);', slut = 'transform:translate(' + (p[n - 1][0] / 6).toFixed(2) + '%,' + p[n - 1][1].toFixed(1) + 'px);';
+    return '<section class="vkr-ruta"><h4>Närmaste timmarna</h4><style>@keyframes vkr-far{0%,4%{opacity:0;' + borjan + '}' + steg.join('') + '86%,100%{opacity:0;' + slut + '}}</style><div class="vkr-timmar" style="--n:' + n + '">' +
       lista.map(function (h, i) {
-        return '<div class="vkr-timme" style="--i:' + i + '"><span class="vkr-om">+' + h.hoursFromNow + ' h</span><span class="vkr-ikon">' + esc(h.icon) + '</span><b>' + tal(h.temperature) + '°</b>' +
-          '<span class="vkr-regn' + (h.precipitationProbability >= 10 ? '' : ' torr') + '"><i style="width:' + h.precipitationProbability + '%"></i></span><span class="vkr-pr">' + h.precipitationProbability + ' %</span></div>';
-      }).join('') + '</div></section>';
+        var m = (Math.floor(v.nu / 60) + h.hoursFromNow) % 24 * 60, natt = arNatt(v.polar, v.upp, v.ned, m), w = slag(h.icon), vind = h.windSpeed || 0, risk = h.precipitationProbability || 0,
+            skymning = (w === 'sol' || w === 'halvklart') && !v.polar && v.upp != null && v.ned != null && Math.min(Math.abs(m - v.upp), Math.abs(m - v.ned)) <= 45;
+        return '<div class="vkr-timme" data-v="' + w + '"' + (natt ? ' data-natt' : '') + (skymning ? ' data-skymning' : '') + ' style="--i:' + i + ';--m:' + Math.max(1.6, 7 - vind * .45).toFixed(1) + 's">' + fall(w, risk, vind) +
+          '<span class="vkr-om">+' + h.hoursFromNow + ' h</span>' + prognosikon(h.icon, natt) +
+          '<span class="vkr-falt"><b style="top:' + (p[i][1] - 27).toFixed(1) + 'px">' + tal(h.temperature) + '°</b></span>' +
+          '<span class="vkr-pr' + (risk >= 10 ? '' : ' torr') + '"><svg viewBox="0 0 20 24" aria-hidden="true"><defs><clipPath id="vkr-r' + i + '"><path d="M10 1c4.500 6 8 9.500 8 14a8 8 0 0 1-16 0c0-4.500 3.500-8 8-14z"/></clipPath></defs>' +
+            '<g clip-path="url(#vkr-r' + i + ')"><path d="M0 0h20v24H0z" fill="rgba(255,255,255,.24)"/><g class="vkr-stiger"><path d="M0 ' + (23 - risk * .22).toFixed(1) + 'h20v40H0z" fill="#7cc8ff"/></g></g></svg>' + risk + ' %</span>' +
+          (h.windSpeed == null ? '' : '<span class="vkr-blas">' + tal(vind) + ' m/s</span>') + '</div>';
+      }).join('') +
+      '<svg class="vkr-kurva" viewBox="0 0 600 74" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="vkr-g" gradientUnits="userSpaceOnUse" x1="' + p[0][0] + '" x2="' + p[n - 1][0] + '" y1="0" y2="0">' +
+        T.map(function (t, i) { return '<stop offset="' + (i / (n - 1)).toFixed(3) + '" stop-color="' + tempfarg(t) + '"/>'; }).join('') + '</linearGradient></defs>' +
+        '<path d="' + linje + 'L' + p[n - 1][0] + ' 74L' + p[0][0] + ' 74Z" fill="url(#vkr-g)" opacity=".2"/><path d="' + linje + '" fill="none" stroke="url(#vkr-g)" stroke-width="3.500" vector-effect="non-scaling-stroke" stroke-linecap="round"/></svg>' +
+      p.map(function (q, i) { return '<i class="vkr-punkt" style="--i:' + i + ';left:' + (q[0] / 6).toFixed(2) + '%;top:' + (OVAN + q[1]).toFixed(1) + 'px;background:' + tempfarg(T[i]) + '"></i>'; }).join('') +
+      '<span class="vkr-far"><i></i></span></div></section>';
   }
-  function dagar(lista) {
+  var DAGPLAGG = [[/regn/i, 'regn'], [/jacka/i, 'tjock'], [/t-shirt/i, 'tshirt'], [/tröja/i, 'troja'], [/shorts/i, 'shorts'], [/stövl/i, 'stovlar'], [/lager/i, 'underst']];
+  function dagplagg(rad) {
+    return (rad || '').split('+').map(function (del) {
+      var t = DAGPLAGG.filter(function (q) { return q[0].test(del); })[0];
+      return t ? '<svg viewBox="0 0 40 40" aria-hidden="true">' + RITAT[t[1]] + '</svg>' : '';
+    }).join('');
+  }
+  function dagar(lista, v, nu) {
     if (!lista || !lista.length) return '';
     var lo = Math.min.apply(0, lista.map(function (d) { return d.tempMin; })), sp = Math.max(1, Math.max.apply(0, lista.map(function (d) { return d.tempMax; })) - lo);
+    function lage(t) { return Math.max(0, Math.min(100, (t - lo) / sp * 100)).toFixed(0); }
     return '<section class="vkr-ruta"><h4>Veckan</h4><div class="vkr-dagar">' + lista.map(function (d, i) {
-      return '<div class="vkr-dag" style="--i:' + i + '"><b>' + esc(d.dayName) + '</b><span class="vkr-ikon">' + esc(d.icon) + '</span><span class="vkr-lag">' + tal(d.tempMin) + '°</span>' +
-        '<span class="vkr-spann"><i style="left:' + ((d.tempMin - lo) / sp * 100).toFixed(0) + '%;right:' + (100 - (d.tempMax - lo) / sp * 100).toFixed(0) + '%"></i></span><span class="vkr-hog">' + tal(d.tempMax) + '°</span>' +
-        '<span class="vkr-plagg">' + esc(d.outfit) + '</span></div>';
+      return '<div class="vkr-dag" data-v="' + slag(d.icon) + '" style="--i:' + i + '"><b>' + esc(d.dayName) + '</b>' + prognosikon(d.icon, v.polar === 'natt') + '<span class="vkr-lag">' + tal(d.tempMin) + '°</span>' +
+        '<span class="vkr-spann"><i class="vkr-stapel" style="left:' + lage(d.tempMin) + '%;right:' + (100 - lage(d.tempMax)) + '%;background:linear-gradient(90deg,' + tempfarg(d.tempMin) + ',' + tempfarg(d.tempMax) + ')"><i class="vkr-glimt"></i></i>' +
+          (i || nu == null ? '' : '<i class="vkr-nupunkt" style="left:' + lage(nu) + '%"></i>') + '</span><span class="vkr-hog">' + tal(d.tempMax) + '°</span>' +
+        '<span class="vkr-plagg">' + dagplagg(d.outfit) + '<span>' + esc(d.outfit) + '</span></span></div>';
     }).join('') + '</div></section>';
+  }
+  /** Rutorna ligger under vikkanten: de spelar upp när de syns och vilar annars. */
+  function vackVidSyn(efter) {
+    var rutor = efter.querySelectorAll('.vkr-ruta');
+    if (!window.IntersectionObserver) { rutor.forEach(function (r) { r.classList.add('vkr-syn'); }); return; }
+    var o = new IntersectionObserver(function (e) { e.forEach(function (x) { x.target.classList.toggle('vkr-syn', x.isIntersecting); }); }, { rootMargin: '0px 0px -50px' });
+    rutor.forEach(function (r) { o.observe(r); });
   }
 
   function visa(res) {
@@ -304,8 +367,9 @@
       outfit.insertBefore(chips, outfit.querySelector('.vk-outfit-text'));
     }
     efter = document.createElement('div'); efter.className = 'vkr-efter';
-    efter.innerHTML = brickor(d, v) + timmar(d.hourlyForecast) + dagar(d.dailyForecast);
+    efter.innerHTML = brickor(d, v) + timmar(d.hourlyForecast, v) + dagar(d.dailyForecast, v, d.temperature);
     if (outfit) outfit.insertAdjacentElement('afterend', efter); else res.appendChild(efter);
+    vackVidSyn(efter);
     Object.keys(KNAPPAR).forEach(function (n) {
       var b = res.querySelector('button[onclick*="' + n + '"]'); if (!b) return;
       if (n === '_reset') b.parentNode.parentNode.classList.add('vkr-val');
@@ -397,7 +461,6 @@
       '.vkr-flinga{animation:vkr-flinga 2.6s linear infinite;animation-delay:calc(var(--i)*-.8s);}@keyframes vkr-flinga{0%{transform:translate(0,-3px);opacity:0;}25%{opacity:1;}50%{transform:translate(2.5px,3px);}100%{transform:translate(-1px,10px);opacity:0;}}' +
       '.vkr-solgang{transform:rotate(var(--s));transform-origin:30px 29px;animation:vkr-solgang 1.8s cubic-bezier(.3,.7,.3,1) backwards;}@keyframes vkr-solgang{from{transform:rotate(0);}}' +
       '.vkr-solsken{opacity:.35;animation:vkr-sken 2.6s ease-in-out infinite;}@keyframes vkr-sken{50%{opacity:.12;}}' +
-      '.vkr-timme .vkr-ikon,.vkr-dag .vkr-ikon{animation:vkr-gunga 3.2s ease-in-out infinite;animation-delay:calc(var(--i)*-.55s);}@keyframes vkr-gunga{0%,100%{transform:translateY(1.5px) rotate(-4deg);}50%{transform:translateY(-2px) rotate(4deg);}}' +
       '.vkr-pa .vk-outfit{border-radius:18px;border:1px solid rgba(125,190,255,.22);box-shadow:0 14px 32px rgba(4,12,28,.35);}' +
       // Klädrådet är svaret på frågan och får guldkant
       '.vkr-pa .vk-outfit.vkr-rad{margin:14px 0 0;padding:18px 16px 14px;border:1.5px solid rgba(255,202,40,.5);animation:none;background:radial-gradient(110% 80% at 100% 0,rgba(255,202,40,.2),transparent 60%),radial-gradient(120% 90% at 0 0,#2b66ab 0%,#143157 55%,#0a1729 100%);background-size:auto;box-shadow:0 14px 34px rgba(4,12,28,.4),0 0 26px rgba(255,202,40,.16);}.vkr-rad.vk-outfit::before{display:none;}' +
@@ -416,21 +479,41 @@
       '.vkr-val [id$="-rate-info"]{margin-top:12px;font-size:13px!important;}.vkr-val [id$="-rate-info"]:not([style*="none"]){display:block!important;}.vkr-val [id$="-rate-info"][style*="136, 136, 136"]{color:#b4d7f7!important;}' +
       '.vkr-ruta{margin-top:14px;padding:16px 14px 12px;border-radius:18px;color:#eaf4ff;background:radial-gradient(120% 90% at 50% 0,#24508a 0%,#12294a 52%,#0a1729 100%);border:1px solid rgba(125,190,255,.26);box-shadow:0 12px 28px rgba(4,12,28,.3);}' +
       '.vkr-ruta h4{margin:0 0 12px;font-size:17px;font-weight:800;color:#fff;}' +
-      '.vkr-timmar{position:relative;display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));}.vkr-kurva{position:absolute;left:0;top:50px;width:100%;height:44px;}' +
-      '.vkr-timme{position:relative;display:flex;flex-direction:column;align-items:center;animation:vkr-in .45s cubic-bezier(.2,.9,.3,1.1) backwards;animation-delay:calc(var(--i)*60ms);}' +
-      '.vkr-om{font-size:12px;color:#b4d7f7;}.vkr-ikon{font-size:22px;line-height:1.25;}.vkr-timme b{margin-top:48px;font-size:15px;}' +
-      '.vkr-regn{width:70%;height:5px;margin-top:6px;border-radius:3px;background:rgba(255,255,255,.13);overflow:hidden;}.vkr-regn i{display:block;height:100%;border-radius:3px;background:#64b5f6;}.vkr-pr{font-size:11.5px;color:#b4d7f7;margin-top:3px;}' +
-      '.vkr-dag{display:grid;grid-template-columns:66px 28px 30px minmax(50px,1fr) 30px minmax(0,1.35fr);align-items:center;gap:7px;padding:6px 0;font-size:14px;animation:vkr-in .4s ease-out backwards;animation-delay:calc(var(--i)*55ms);}' +
-      '.vkr-dag+.vkr-dag{border-top:1px solid rgba(255,255,255,.08);}.vkr-dag .vkr-ikon{font-size:19px;}.vkr-lag{color:#b4d7f7;text-align:right;}.vkr-hog{font-weight:800;}' +
-      '.vkr-spann{position:relative;height:6px;border-radius:3px;background:rgba(255,255,255,.12);}.vkr-spann i{position:absolute;top:0;bottom:0;min-width:6px;border-radius:3px;background:linear-gradient(90deg,#4fc3f7,#ffca28);}' +
-      '.vkr-plagg{font-size:12px;line-height:1.3;color:#cfe4f8;}' +
+      '.vkr-ruta:not(.vkr-syn) *{animation-play-state:paused!important;}' +
+      // Timmarna: en himmel per timme, med kurvan dragen tvärs över
+      '.vkr-timmar{position:relative;overflow:hidden;display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));margin:0 -6px;}' +
+      '.vkr-timme{position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:center;margin:0 2px;padding:8px 0 9px;border-radius:13px;background:linear-gradient(180deg,#2a72b8,#1a4478);box-shadow:inset 0 0 0 1px rgba(170,210,255,.16);animation:vkr-in .5s cubic-bezier(.2,.9,.3,1.1) backwards;animation-delay:calc(var(--i)*80ms);}' +
+      '.vkr-timme[data-v=moln],.vkr-timme[data-v=dimma]{background:linear-gradient(180deg,#4b6480,#2b405a);}.vkr-timme[data-v=regn]{background:linear-gradient(180deg,#33506f,#1c3450);}.vkr-timme[data-v=sno]{background:linear-gradient(180deg,#4f6c90,#2f4a6c);}.vkr-timme[data-v=aska]{background:linear-gradient(180deg,#2b3150,#1a2038);}' +
+      '.vkr-timme[data-natt]{background:linear-gradient(180deg,#0b1434,#1f3164);}.vkr-timme[data-natt]:not([data-v=sol]):not([data-v=halvklart]){background:linear-gradient(180deg,#121b35,#25365a);}' +
+      '.vkr-timme[data-skymning]{background:linear-gradient(180deg,#2b2f66 0%,#7a4169 58%,#a3523f 100%);}' +
+      '.vkr-timme>*{position:relative;}.vkr-om{height:18px;font-size:12px;line-height:18px;font-weight:600;color:#dcecfc;}.vkr-ikon{font-size:22px;line-height:1.25;}.vkr-timme .vkr-ikon{height:40px;line-height:40px;}.vkr-ikon svg{display:block;overflow:visible;}.vkr-timme .vkr-ikon svg{width:62px;max-width:100%;height:40px;}' +
+      '.vkr-timme .vkr-moln{animation-duration:var(--m);}' +
+      '.vkr-falt{width:100%;height:74px;}.vkr-falt b{position:absolute;left:0;right:0;text-align:center;font-size:15px;line-height:18px;text-indent:.25em;text-shadow:0 1px 4px rgba(4,12,28,.7);}' +
+      '.vkr-kurva{position:absolute;left:0;top:66px;width:100%;height:74px;pointer-events:none;filter:drop-shadow(0 2px 4px rgba(4,12,28,.45));animation:vkr-dra 1.5s .35s cubic-bezier(.5,0,.3,1) backwards;}@keyframes vkr-dra{from{clip-path:inset(-10px 100% -10px 0);}to{clip-path:inset(-10px 0 -10px 0);}}' +
+      '.vkr-punkt{position:absolute;width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border-radius:50%;box-shadow:0 0 0 2px #0f2341;animation:vkr-poppa .4s cubic-bezier(.2,.9,.3,1.6) backwards;animation-delay:calc(.45s + var(--i)*.2s);}@keyframes vkr-poppa{from{transform:scale(0);}}' +
+      '.vkr-far{position:absolute;left:0;top:66px;width:100%;height:0;pointer-events:none;opacity:0;animation:vkr-far 7s 2s linear infinite;}.vkr-far i{position:absolute;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#fff;box-shadow:0 0 10px 4px rgba(255,255,255,.65);}' +
+      '.vkr-timme .vkr-fall{position:absolute;inset:-20px -34px;}.vkr-fall i{position:absolute;top:0;opacity:0;width:2px;height:16px;border-radius:1px;background:linear-gradient(180deg,rgba(190,226,255,0),#bee2ff);animation:vkr-fall .95s linear infinite;animation-delay:calc(var(--d)*.95s);}' +
+      '.vkr-fall.sno i{width:4px;height:4px;border-radius:50%;background:#fff;animation-name:vkr-snoa;animation-duration:4.5s;animation-delay:calc(var(--d)*4.5s);}' +
+      '@keyframes vkr-fall{0%{transform:translateY(0);opacity:0;}15%,80%{opacity:.7;}100%{transform:translateY(225px);opacity:0;}}@keyframes vkr-snoa{0%{transform:translate(0,0);opacity:0;}15%{opacity:.75;}50%{transform:translate(7px,112px);}80%{opacity:.75;}100%{transform:translate(0,225px);opacity:0;}}' +
+      '.vkr-timme .vkr-sken{position:absolute;inset:0;opacity:0;background:radial-gradient(90% 60% at 50% 20%,rgba(214,224,255,.75),transparent);animation:vkr-aska 5.3s linear infinite;animation-delay:calc(var(--i)*-1.3s);}' +
+      '.vkr-blixt{animation:vkr-blixt 5.3s linear infinite;animation-delay:calc(var(--i,0)*-1.3s);}@keyframes vkr-aska{0%,3%,8%,100%{opacity:0;}1%{opacity:.8;}5%{opacity:.5;}}@keyframes vkr-blixt{0%,8%{opacity:1;}16%,96%{opacity:.6;}}' +
+      '.vkr-slinga{animation:vkr-slinga 5s ease-in-out infinite;animation-delay:calc(var(--i)*-1.7s);}@keyframes vkr-slinga{0%,100%{transform:translateX(-4px);}50%{transform:translateX(5px);opacity:.55;}}' +
+      '.vkr-pr{display:flex;align-items:center;gap:3px;margin-top:5px;font-size:12px;font-weight:600;white-space:nowrap;color:#e2f1ff;}.vkr-pr svg{width:11px;height:13px;}.vkr-pr.torr{font-weight:400;color:#d0e2f4;}.vkr-blas{margin-top:2px;font-size:11.5px;white-space:nowrap;color:#d0e2f4;}' +
+      // Veckan
+      '.vkr-dag{position:relative;display:grid;grid-template-columns:62px 44px 30px minmax(50px,1fr) 30px minmax(0,1.5fr);align-items:center;gap:7px;margin-top:5px;padding:7px 9px;border-radius:12px;font-size:14px;background:linear-gradient(90deg,rgba(90,150,215,.3),rgba(90,150,215,.07) 60%);animation:vkr-in .45s ease-out backwards;animation-delay:calc(var(--i)*70ms);}' +
+      '.vkr-dag[data-v=sol],.vkr-dag[data-v=halvklart]{background:linear-gradient(90deg,rgba(255,202,40,.24),rgba(90,150,215,.09) 60%);}.vkr-dag[data-v=sno]{background:linear-gradient(90deg,rgba(214,230,250,.3),rgba(90,150,215,.09) 60%);}.vkr-dag[data-v=aska]{background:linear-gradient(90deg,rgba(150,130,235,.36),rgba(90,150,215,.09) 60%);}' +
+      '.vkr-dag .vkr-ikon{font-size:19px;}.vkr-dag .vkr-ikon svg{width:44px;height:26px;}.vkr-lag{color:#cfe4f8;text-align:right;}.vkr-hog{font-weight:800;}' +
+      '.vkr-spann{position:relative;height:8px;border-radius:4px;background:rgba(255,255,255,.14);}.vkr-stapel{position:absolute;top:0;bottom:0;min-width:8px;border-radius:4px;overflow:hidden;transform-origin:0 50%;animation:vkr-vax .8s cubic-bezier(.2,.8,.3,1) backwards;animation-delay:calc(.25s + var(--i)*70ms);}@keyframes vkr-vax{from{transform:scaleX(0);}}' +
+      '.vkr-glimt{position:absolute;inset:0;opacity:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.75),transparent);animation:vkr-glimt 6s ease-in-out infinite;animation-delay:calc(1.4s + var(--i)*.18s);}@keyframes vkr-glimt{0%{transform:translateX(-100%);opacity:1;}22%,100%{transform:translateX(100%);opacity:1;}}' +
+      '.vkr-nupunkt{position:absolute;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#fff;box-shadow:0 0 0 2.5px #17365f;}.vkr-nupunkt::after{content:"";position:absolute;inset:0;border-radius:50%;background:#fff;opacity:0;animation:vkr-ring 2.4s ease-out infinite;}@keyframes vkr-ring{0%{transform:scale(1);opacity:.7;}80%,100%{transform:scale(2.6);opacity:0;}}' +
+      '.vkr-plagg{display:flex;align-items:center;gap:3px;min-width:0;font-size:12px;line-height:1.25;color:#dcecfc;}.vkr-plagg svg{flex:none;width:25px;height:25px;filter:drop-shadow(0 2px 3px rgba(4,12,28,.4));}.vkr-plagg>span{margin-left:4px;}' +
       '.vkr-pa button[onclick*="_reset"],.vkr-pa button[onclick*="_refresh"],.vkr-pa button[onclick*="_share"]{padding:11px 16px!important;border-radius:12px!important;font-weight:700!important;border:none!important;color:#eaf4ff!important;' +
         'background:linear-gradient(180deg,#27568c,#17365b)!important;box-shadow:0 3px 0 #0a1a30,0 8px 16px rgba(4,12,28,.25);transition:transform .12s,box-shadow .12s;}' +
       '.vkr-pa button[onclick*="_reset"]{background:linear-gradient(180deg,#ffd54f,#ffa726)!important;color:#2b1a00!important;box-shadow:0 3px 0 #a86400,0 8px 16px rgba(4,12,28,.25);}' +
       '.vkr-pa button[onclick*="_re"]:active,.vkr-pa button[onclick*="_share"]:active{transform:translateY(3px);box-shadow:none;}' +
       '@keyframes vkr-in{from{opacity:0;transform:translateY(12px) scale(.95);}}' +
       '@media(max-width:430px){.vkr-hjalte{height:290px;}.vkr-matare{left:15px;top:15px;}.vkr-grad{font-size:66px;letter-spacing:-3px;}.vkr-lage{font-size:17px;}.vkr-brickor{grid-template-columns:repeat(2,minmax(0,1fr));}' +
-        '.vkr-dag{grid-template-columns:62px 26px 28px minmax(40px,1fr) 28px;row-gap:1px;}.vkr-plagg{grid-column:2/-1;}}' +
+        '.vkr-dag{grid-template-columns:58px 40px 28px minmax(40px,1fr) 28px;row-gap:3px;}.vkr-dag .vkr-ikon svg{width:40px;}.vkr-plagg{grid-column:2/-1;}.vkr-pr{font-size:11px;gap:2px;}.vkr-blas{font-size:11px;}}' +
       // Startvyn, huvudet och rutorna runt omkring
       '.vkr-app .vk-header{gap:14px;padding:14px 16px;border-radius:18px;border:1px solid rgba(125,190,255,.26);background:radial-gradient(90% 160% at 0 0,#2f69ad 0%,#17365f 48%,#0c1c34 100%);box-shadow:0 12px 30px rgba(4,12,28,.4),inset 0 1px 0 rgba(255,255,255,.14);}' +
       '.vkr-app .vk-header-icons{flex:none;width:58px;height:50px;overflow:visible;background:none;-webkit-mask:none;mask:none;}.vkr-app .vk-header-icons::before,.vkr-app .vk-header-icons::after{display:none;}.vkr-app .vk-header-icons svg{display:block;width:58px;height:50px;overflow:visible;}' +
@@ -450,7 +533,7 @@
       '.vkr-app [id$="-city-input"]{min-width:0;min-height:48px;box-sizing:border-box;border-radius:13px!important;border:1px solid rgba(125,190,255,.45)!important;background:rgba(6,16,32,.65)!important;font-size:16px!important;}.vkr-app [id$="-city-input"]:focus{border-color:#ffca28!important;box-shadow:0 0 0 3px rgba(255,202,40,.25);}' +
       '.vkr-app [id$="-no-gps"] button{min-height:48px;border-radius:13px!important;font-weight:800!important;color:#2b1a00!important;background:linear-gradient(180deg,#ffe27a,#ffa726)!important;border:0!important;box-shadow:0 3px 0 #a86400;}.vkr-app [id$="-no-gps"] button[onclick*="_start"]{width:100%;color:#e3f2fd!important;background:rgba(255,255,255,.08)!important;border:1px solid rgba(125,190,255,.45)!important;box-shadow:none;}.vkr-app [id$="-city-input"]::placeholder{color:#a9c4e0;}.vkr-app [id$="-city-error"]{color:#ffb4ab!important;}' +
       '.vkr-app [id$="-error"]:not([id$="-city-error"]){border-radius:16px!important;border:1px solid rgba(239,83,80,.55)!important;}' +
-      '@media(prefers-reduced-motion:reduce){.vkr-chips svg{animation:none!important;}.vkr-rad.vk-outfit::after{display:none;}.vkr-app *,.vkr-app *::after{animation:none!important;transition:none!important;}.vkr *,.vkr-efter *,.vkr-chips span{animation:none!important;transition:none!important;}}';
+      '@media(prefers-reduced-motion:reduce){.vkr-chips svg{animation:none!important;}.vkr-rad.vk-outfit::after{display:none;}.vkr-app *,.vkr-app *::after{animation:none!important;transition:none!important;}.vkr *,.vkr-efter *,.vkr-efter *::after,.vkr-chips span{animation:none!important;transition:none!important;}}';
     document.head.appendChild(s);
   }
 
