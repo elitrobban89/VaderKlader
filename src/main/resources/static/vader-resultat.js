@@ -274,6 +274,14 @@
     for (var i = 0; i < antal; i++) ut += '<i style="left:' + (i * 37 + 9) % 100 + '%;--d:' + -(i * .71 % 1).toFixed(2) + '"></i>';
     return '<span class="vkr-fall ' + (w === 'sno' ? 'sno' : 'regn') + '" style="transform:rotate(' + Math.min(28, vind * 2).toFixed(0) + 'deg)">' + ut + '</span>' + (w === 'aska' ? '<span class="vkr-sken"></span>' : '');
   }
+  /**
+   * Gråvädrets himmel (2026-12-26): en molnbank som driver i vindens takt, och sol eller månsken som vandrar
+   * bakom den. Lagren är lika breda som hela raden, så molnen glider från timme till timme.
+   */
+  function tacke(w, i, n, vind) {
+    if (!w || w === 'sol' || w === 'halvklart') return '';
+    return '<span class="vkr-tacke" style="--sida:' + -i * 100 + '%;--bredd:' + n * 100 + '%;--fart:' + Math.max(7, 26 - vind * 1.6).toFixed(0) + 's"><i class="vkr-genom"></i><i class="vkr-bank bak"></i><i class="vkr-bank"></i></span>';
+  }
   var OVAN = 66;                                                              // klockslag + ikon ovanför kurvan, samma i stil()
   function timmar(lista, v) {
     if (!lista || lista.length < 2) return '';
@@ -292,7 +300,7 @@
       lista.map(function (h, i) {
         var m = (Math.floor(v.nu / 60) + h.hoursFromNow) % 24 * 60, natt = arNatt(v.polar, v.upp, v.ned, m), w = slag(h.icon), vind = h.windSpeed || 0, risk = h.precipitationProbability || 0,
             skymning = (w === 'sol' || w === 'halvklart') && !v.polar && v.upp != null && v.ned != null && Math.min(Math.abs(m - v.upp), Math.abs(m - v.ned)) <= 45;
-        return '<div class="vkr-timme" data-v="' + w + '"' + (natt ? ' data-natt' : '') + (skymning ? ' data-skymning' : '') + ' style="--i:' + i + ';--m:' + Math.max(1.6, 7 - vind * .45).toFixed(1) + 's">' + fall(w, risk, vind) +
+        return '<div class="vkr-timme" data-v="' + w + '"' + (natt ? ' data-natt' : '') + (skymning ? ' data-skymning' : '') + ' style="--i:' + i + ';--m:' + Math.max(1.6, 7 - vind * .45).toFixed(1) + 's">' + tacke(w, i, n, vind) + fall(w, risk, vind) +
           '<span class="vkr-om">+' + h.hoursFromNow + ' h</span>' + prognosikon(h.icon, natt) +
           '<span class="vkr-falt"><b style="top:' + (p[i][1] - 27).toFixed(1) + 'px">' + tal(h.temperature) + '°</b></span>' +
           '<span class="vkr-pr' + (risk >= 10 ? '' : ' torr') + '"><svg viewBox="0 0 20 24" aria-hidden="true"><defs><clipPath id="vkr-r' + i + '"><path d="M10 1c4.500 6 8 9.500 8 14a8 8 0 0 1-16 0c0-4.500 3.500-8 8-14z"/></clipPath></defs>' +
@@ -317,7 +325,7 @@
     var lo = Math.min.apply(0, lista.map(function (d) { return d.tempMin; })), sp = Math.max(1, Math.max.apply(0, lista.map(function (d) { return d.tempMax; })) - lo);
     function lage(t) { return Math.max(0, Math.min(100, (t - lo) / sp * 100)).toFixed(0); }
     return '<section class="vkr-ruta"><h4>Veckan</h4><div class="vkr-dagar">' + lista.map(function (d, i) {
-      return '<div class="vkr-dag" data-v="' + slag(d.icon) + '" style="--i:' + i + '"><b>' + esc(d.dayName) + '</b>' + prognosikon(d.icon, v.polar === 'natt') + '<span class="vkr-lag">' + tal(d.tempMin) + '°</span>' +
+      return '<div class="vkr-dag" data-v="' + slag(d.icon) + '" style="--i:' + i + '"><span class="vkr-dagvader">' + tacke(slag(d.icon), 0, 1, 5) + fall(slag(d.icon), 60, 4) + '</span><b>' + esc(d.dayName) + '</b>' + prognosikon(d.icon, v.polar === 'natt') + '<span class="vkr-lag">' + tal(d.tempMin) + '°</span>' +
         '<span class="vkr-spann"><i class="vkr-stapel" style="left:' + lage(d.tempMin) + '%;right:' + (100 - lage(d.tempMax)) + '%;background:linear-gradient(90deg,' + tempfarg(d.tempMin) + ',' + tempfarg(d.tempMax) + ')"><i class="vkr-glimt"></i></i>' +
           (i || nu == null ? '' : '<i class="vkr-nupunkt" style="left:' + lage(nu) + '%"></i>') + '</span><span class="vkr-hog">' + tal(d.tempMax) + '°</span>' +
         '<span class="vkr-plagg">' + dagplagg(d.outfit) + '<span>' + esc(d.outfit) + '</span></span></div>';
@@ -427,6 +435,7 @@
   }
 
   function stil() {
+    var molnbank = 'url("data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 66" preserveAspectRatio="none"><linearGradient id="g" x2="0" y2="1"><stop offset=".25" stop-color="#dfe9fb"/><stop offset="1" stop-color="#dfe9fb" stop-opacity="0"/></linearGradient><path fill="url(#g)" d="M0 66V40c10-10 24-12 34-5 6-17 30-22 42-8 10-7 24-4 29 7 12-7 24-3 29 6 6-15 28-19 39-6 9-7 22-5 27 4 12-7 28-6 40 2v26z"/></svg>') + '")';
     var s = document.createElement('style');
     s.textContent =
       '.vkr-pa .vk-now,.vkr-pa [id$="-daily-label"],.vkr-pa [id$="-daily-strip"]{display:none!important;}' +
@@ -471,7 +480,7 @@
       '.vkr-chips svg{width:50px;height:50px;filter:drop-shadow(0 4px 6px rgba(4,12,28,.45));transform-origin:50% 10%;animation:vkr-hang 3.4s ease-in-out infinite;animation-delay:calc(var(--i)*-.6s);}@keyframes vkr-hang{0%,100%{transform:rotate(-4deg);}50%{transform:rotate(4deg);}}' +
       '.vkr-rad .vk-outfit-text{font-size:16px;line-height:1.6;color:#f2f8ff;margin-bottom:12px;}' +
       '.vkr-efter .vkr-brickor{margin:14px 0 0;}' +
-      '.vkr-dag:first-of-type b:first-child{color:#ffe082;}' +
+      '.vkr-dag:first-of-type>b{color:#ffe082;}' +
       // Knapparna i en egen panel: det vanligaste valet överst
       '.vkr-val{display:block!important;margin-top:14px!important;padding:16px;border-radius:18px;text-align:center;border:1px solid rgba(125,190,255,.26);background:radial-gradient(120% 90% at 50% 0,#24508a 0%,#12294a 52%,#0a1729 100%);box-shadow:0 14px 34px rgba(4,12,28,.35);}' +
       '.vkr-val>div{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px!important;}.vkr-val button{display:flex;align-items:center;justify-content:center;gap:9px;min-height:50px;font-size:15px!important;}.vkr-val button[onclick*="_reset"]{grid-column:1/-1;min-height:56px;font-size:17px!important;}' +
@@ -483,11 +492,15 @@
       // Timmarna: en himmel per timme, med kurvan dragen tvärs över
       '.vkr-timmar{position:relative;overflow:hidden;display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));margin:0 -6px;}' +
       '.vkr-timme{position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:center;margin:0 2px;padding:8px 0 9px;border-radius:13px;background:linear-gradient(180deg,#2a72b8,#1a4478);box-shadow:inset 0 0 0 1px rgba(170,210,255,.16);animation:vkr-in .5s cubic-bezier(.2,.9,.3,1.1) backwards;animation-delay:calc(var(--i)*80ms);}' +
-      '.vkr-timme[data-v=moln],.vkr-timme[data-v=dimma]{background:linear-gradient(180deg,#4b6480,#2b405a);}.vkr-timme[data-v=regn]{background:linear-gradient(180deg,#33506f,#1c3450);}.vkr-timme[data-v=sno]{background:linear-gradient(180deg,#4f6c90,#2f4a6c);}.vkr-timme[data-v=aska]{background:linear-gradient(180deg,#2b3150,#1a2038);}' +
-      '.vkr-timme[data-natt]{background:linear-gradient(180deg,#0b1434,#1f3164);}.vkr-timme[data-natt]:not([data-v=sol]):not([data-v=halvklart]){background:linear-gradient(180deg,#121b35,#25365a);}' +
+      '.vkr-timme[data-v=moln]{background:linear-gradient(180deg,#3f6396 0%,#4a5488 60%,#6a5480 100%);}.vkr-timme[data-v=dimma]{background:linear-gradient(180deg,#4b6480,#4a5a72);}.vkr-timme[data-v=regn]{background:linear-gradient(180deg,#2a5583,#173f66 60%,#12586e 100%);}.vkr-timme[data-v=sno]{background:linear-gradient(180deg,#4f6c90,#2f4a6c);}.vkr-timme[data-v=aska]{background:linear-gradient(180deg,#2b3150,#1a2038);}' +
+      '.vkr-timme[data-natt]{background:linear-gradient(180deg,#0b1434,#1f3164);}.vkr-timme[data-natt]:not([data-v=sol]):not([data-v=halvklart]){background:linear-gradient(180deg,#141d48 0%,#2f2f6c 58%,#5c3f73 100%);}.vkr-timme[data-natt][data-v=regn]{background:linear-gradient(180deg,#0f1c42 0%,#173a66 60%,#155468 100%);}' +
       '.vkr-timme[data-skymning]{background:linear-gradient(180deg,#2b2f66 0%,#7a4169 58%,#a3523f 100%);}' +
       '.vkr-timme>*{position:relative;}.vkr-om{height:18px;font-size:12px;line-height:18px;font-weight:600;color:#dcecfc;}.vkr-ikon{font-size:22px;line-height:1.25;}.vkr-timme .vkr-ikon{height:40px;line-height:40px;}.vkr-ikon svg{display:block;overflow:visible;}.vkr-timme .vkr-ikon svg{width:62px;max-width:100%;height:40px;}' +
       '.vkr-timme .vkr-moln{animation-duration:var(--m);}' +
+      '.vkr-tacke{position:absolute;inset:0;overflow:hidden;border-radius:inherit;}.vkr-timme .vkr-tacke,.vkr-dagvader{position:absolute;}.vkr-tacke i{position:absolute;left:var(--sida);width:var(--bredd);}' +
+      '.vkr-bank{top:16px;height:66px;margin-right:-240px;padding-right:240px;opacity:.3;background:' + molnbank + ' repeat-x 0 0/240px 66px;animation:vkr-driv var(--fart) linear infinite;}.vkr-bank.bak{top:0;opacity:.16;background-size:240px 50px;background-position:90px 0;animation-duration:calc(var(--fart)*1.9);}@keyframes vkr-driv{from{transform:translateX(-240px);}to{transform:translateX(0);}}' +
+      '.vkr-genom{top:-14px;height:120px;animation:vkr-genom 13s ease-in-out infinite alternate;}.vkr-genom::before{content:"";position:absolute;left:-60px;top:0;width:120px;height:120px;border-radius:50%;background:radial-gradient(circle,rgba(255,226,140,.95) 0,rgba(255,196,90,.42) 32%,transparent 70%);}[data-natt] .vkr-genom::before{background:radial-gradient(circle,rgba(226,236,255,.9) 0,rgba(150,170,255,.4) 32%,transparent 70%);}@keyframes vkr-genom{from{transform:translateX(4%);}to{transform:translateX(96%);}}' +
+      '[data-v=regn] .vkr-genom,[data-v=aska] .vkr-genom,[data-v=sno] .vkr-genom{opacity:.4;}' +
       '.vkr-falt{width:100%;height:74px;}.vkr-falt b{position:absolute;left:0;right:0;text-align:center;font-size:15px;line-height:18px;text-indent:.25em;text-shadow:0 1px 4px rgba(4,12,28,.7);}' +
       '.vkr-kurva{position:absolute;left:0;top:66px;width:100%;height:74px;pointer-events:none;filter:drop-shadow(0 2px 4px rgba(4,12,28,.45));animation:vkr-dra 1.5s .35s cubic-bezier(.5,0,.3,1) backwards;}@keyframes vkr-dra{from{clip-path:inset(-10px 100% -10px 0);}to{clip-path:inset(-10px 0 -10px 0);}}' +
       '.vkr-punkt{position:absolute;width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border-radius:50%;box-shadow:0 0 0 2px #0f2341;animation:vkr-poppa .4s cubic-bezier(.2,.9,.3,1.6) backwards;animation-delay:calc(.45s + var(--i)*.2s);}@keyframes vkr-poppa{from{transform:scale(0);}}' +
@@ -500,7 +513,10 @@
       '.vkr-slinga{animation:vkr-slinga 5s ease-in-out infinite;animation-delay:calc(var(--i)*-1.7s);}@keyframes vkr-slinga{0%,100%{transform:translateX(-4px);}50%{transform:translateX(5px);opacity:.55;}}' +
       '.vkr-pr{display:flex;align-items:center;gap:3px;margin-top:5px;font-size:12px;font-weight:600;white-space:nowrap;color:#e2f1ff;}.vkr-pr svg{width:11px;height:13px;}.vkr-pr.torr{font-weight:400;color:#d0e2f4;}.vkr-blas{margin-top:2px;font-size:11.5px;white-space:nowrap;color:#d0e2f4;}' +
       // Veckan
+      '.vkr-dagvader{left:0;top:0;bottom:0;width:190px;max-width:55%;overflow:hidden;border-radius:12px;-webkit-mask:linear-gradient(90deg,#000 45%,transparent);mask:linear-gradient(90deg,#000 45%,transparent);pointer-events:none;}.vkr-dag>*:not(.vkr-dagvader){position:relative;}.vkr-dagvader .vkr-tacke{border-radius:0;}.vkr-dagvader .vkr-genom{top:-42px;opacity:.65;animation-name:vkr-daggenom;animation-delay:calc(var(--i)*-3.7s);}@keyframes vkr-daggenom{from{transform:translateX(56%);}to{transform:translateX(98%);}}.vkr-dag>b{text-shadow:0 1px 3px rgba(4,12,28,.75);}.vkr-dagvader .vkr-bank{top:-8px;animation-delay:calc(var(--i)*-5s);}' +
+      '.vkr-dagvader .vkr-fall{position:absolute;inset:-14px -10px;}.vkr-dagvader .vkr-fall i{height:11px;animation-name:vkr-dagfall;}.vkr-dagvader .vkr-fall.sno i{height:4px;animation-name:vkr-dagfall;animation-duration:3.4s;}@keyframes vkr-dagfall{0%{transform:translateY(0);opacity:0;}20%,80%{opacity:.6;}100%{transform:translateY(66px);opacity:0;}}' +
       '.vkr-dag{position:relative;display:grid;grid-template-columns:62px 44px 30px minmax(50px,1fr) 30px minmax(0,1.5fr);align-items:center;gap:7px;margin-top:5px;padding:7px 9px;border-radius:12px;font-size:14px;background:linear-gradient(90deg,rgba(90,150,215,.3),rgba(90,150,215,.07) 60%);animation:vkr-in .45s ease-out backwards;animation-delay:calc(var(--i)*70ms);}' +
+      '.vkr-dag[data-v=moln]{background:linear-gradient(90deg,#4f629c,#3b4377 38%,rgba(120,110,190,.12) 78%);}.vkr-dag[data-v=dimma]{background:linear-gradient(90deg,#56708d,#37516e 38%,rgba(150,180,210,.12) 78%);}.vkr-dag[data-v=regn]{background:linear-gradient(90deg,#23659c,#1b4f7d 38%,rgba(40,140,180,.14) 78%);}' +
       '.vkr-dag[data-v=sol],.vkr-dag[data-v=halvklart]{background:linear-gradient(90deg,rgba(255,202,40,.24),rgba(90,150,215,.09) 60%);}.vkr-dag[data-v=sno]{background:linear-gradient(90deg,rgba(214,230,250,.3),rgba(90,150,215,.09) 60%);}.vkr-dag[data-v=aska]{background:linear-gradient(90deg,rgba(150,130,235,.36),rgba(90,150,215,.09) 60%);}' +
       '.vkr-dag .vkr-ikon{font-size:19px;}.vkr-dag .vkr-ikon svg{width:44px;height:26px;}.vkr-lag{color:#cfe4f8;text-align:right;}.vkr-hog{font-weight:800;}' +
       '.vkr-spann{position:relative;height:8px;border-radius:4px;background:rgba(255,255,255,.14);}.vkr-stapel{position:absolute;top:0;bottom:0;min-width:8px;border-radius:4px;overflow:hidden;transform-origin:0 50%;animation:vkr-vax .8s cubic-bezier(.2,.8,.3,1) backwards;animation-delay:calc(.25s + var(--i)*70ms);}@keyframes vkr-vax{from{transform:scaleX(0);}}' +
