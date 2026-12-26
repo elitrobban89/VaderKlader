@@ -16,7 +16,7 @@ Widgeten har en animerad rubrikrad med rullande väderikoner (☀️ 🌤️ �
 - **Uppstartssplash** (ny 2026-12-20, `src/main/resources/static/vader-splash.js`, serveras från Render och auto-injiceras av WP-pluginens footer-script) — samma ö i 3D, där vädret går från **regn till snö till sol** på fem sekunder och figuren byter kläder och färdmedel. Visar vädret i Stockholm eller på den sparade positionen, och versionerna av Java, Spring Boot, Groq-modellen och Render-deployen ur `/api/system`. Visas en gång per webbläsare; återspela med `?splash=1`
 - **Upplevd temperatur** — Open-Meteo `apparent_temperature` visas i väderkortet och skickas till AI:n för mer relevanta klädråd
 - **Prognos** — timprognos för de nästa 6 timmarna. Om regn, snö, åska eller hagel väntas visas en gul varning i väderkortet och AI:n nämner det med ungefärlig tid. Åska och hagel ger specifika råd (söka skydd, cyklister bör stanna)
-- **IP-begränsning** — max 20 förfrågningar per timme och IP-adress (sliding window, 429 vid överskridning)
+- **IP-begränsning** — max 30 förfrågningar per timme och IP-adress (sliding window, 429 vid överskridning)
 - **Caching** — identisk väder + färdmedel-kombination cachas i 30 minuter, sparar tokens och ger snabbare svar
 - **Groq-kvalitet** — system-prompt sätter persona, `temperature: 0.4` för konsistenta svar, `max_tokens: 400` håller svaren koncisa (`reasoning_effort: low` så gpt-oss inte bränner budgeten på reasoning)
 - **Väder-fallback-cache** — Open-Meteo-data cachas per position (~10 km-grid, 90 min TTL); vädret hämtas för grid-punkten så närliggande besökare delar både cache-post och API-anrop; `forecast_hours=12` begränsar timprognosen till det som faktiskt används (Open-Meteo viktar dagsgränsen efter datamängd); vid API-fel (429 eller nätverksfel) hämtas vädret i stället från MET Norway (se nästa punkt), och först om även det fallerar returneras senaste cachat värde oavsett ålder; cache-tak på 500 positioner
@@ -37,7 +37,7 @@ Widgeten har en animerad rubrikrad med rullande väderikoner (☀️ 🌤️ �
 - **Cache-nyckel** — inkluderar vindrikting och mörker, dag/natt och nord/sydvind ger separata svar
 - **Quota-reset** — `quotaExceededUntil` nollställs vid lyckat Groq-anrop, health-endpointen stämmer efter omstart
 - **Browser-cache (localStorage)** — senaste resultatet visas direkt vid sidladdning inom 30 min, ingen väntan eller GPS-prompt
-- **Anrop-räknare** — visar återstående anrop (t.ex. "18/20 anrop kvar"), varning i orange/rött när ≤ 6/3 kvar
+- **Anrop-räknare** — visar återstående anrop (t.ex. "28/30 anrop kvar"), varning i orange/rött när ≤ 6/3 kvar
 - **Rate limit-nedräkning** — vid IP-gränsen visas en live-countdown ("Försök igen om 4 min 32 sek") som automatiskt visar startknappen när det är fritt
 - **Stadssökning** — om GPS nekas kan användaren söka på stad (via Nominatim/OpenStreetMap) för att ändå få klädförslag
 - **Regnintensietet** — skillnad mellan Lätt regn, Måttligt regn och Kraftigt regn (Open-Meteo koder 61/63/65/80/81/82)

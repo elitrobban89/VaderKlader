@@ -136,7 +136,7 @@ function vader_klader_shortcode() {
         }
 
         function updateRateIndicator(remaining, limit) {
-            limit = isNaN(limit) ? 20 : limit;
+            limit = isNaN(limit) ? 30 : limit;
             try { localStorage.setItem('vk_rate_remaining', remaining); localStorage.setItem('vk_rate_limit', limit); } catch(e) {}
             var elem = el('rate-info');
             if (!elem) return;
@@ -485,7 +485,7 @@ function vader_klader_shortcode() {
                 try {
                     var r = localStorage.getItem('vk_rate_remaining');
                     var l = localStorage.getItem('vk_rate_limit');
-                    if (r !== null) updateRateIndicator(parseInt(r), parseInt(l) || 20);
+                    if (r !== null) updateRateIndicator(parseInt(r), parseInt(l) || 30);
                 } catch(e) {}
             } else {
                 var savedGps = loadGpsPosition();

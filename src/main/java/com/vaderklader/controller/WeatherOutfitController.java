@@ -27,7 +27,7 @@ public class WeatherOutfitController {
     private final ClaudeService claudeService;
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final Map<String, List<Long>> ipRequestLog = new ConcurrentHashMap<>();
-    private static final int MAX_REQUESTS_PER_HOUR = 20;
+    private static final int MAX_REQUESTS_PER_HOUR = 30;
 
     // Fylls av Maven vid bygget (@project.version@) respektive av Render vid deploy
     // (RENDER_GIT_COMMIT/RENDER_GIT_BRANCH). Lokalt är de två sistnämnda tomma.

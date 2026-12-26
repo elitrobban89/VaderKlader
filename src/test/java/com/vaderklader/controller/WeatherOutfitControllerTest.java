@@ -58,19 +58,19 @@ class WeatherOutfitControllerTest {
                 .header("X-Forwarded-For", "10.1.1.1")
                 .param("lat", "59.33").param("lon", "18.06").param("transport", "cykel"))
            .andExpect(status().isOk())
-           .andExpect(header().string("X-RateLimit-Limit", "20"))
-           .andExpect(header().string("X-RateLimit-Remaining", "19"))
+           .andExpect(header().string("X-RateLimit-Limit", "30"))
+           .andExpect(header().string("X-RateLimit-Remaining", "29"))
            .andExpect(jsonPath("$.temperature").value(15.0))
            .andExpect(jsonPath("$.windDirection").value("Norr"))
            .andExpect(jsonPath("$.outfitSuggestion").value("Ta med regnjacka."));
     }
 
     @Test
-    void rateLimitGer429MedRetryAfterEfterTjugoAnrop() throws Exception {
+    void rateLimitGer429MedRetryAfterEfterTrettioAnrop() throws Exception {
         when(openMeteoService.getWeather(anyDouble(), anyDouble())).thenReturn(weather());
         when(claudeService.getOutfitSuggestion(any(), any())).thenReturn("förslag");
 
-        for (int i = 0; i < 20; i++) {
+        for (int i = 0; i < 30; i++) {
             mvc.perform(get("/api/weather-outfit")
                     .header("X-Forwarded-For", "10.2.2.2")
                     .param("lat", "59.33").param("lon", "18.06"))
