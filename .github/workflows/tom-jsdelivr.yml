@@ -1,0 +1,42 @@
+name: Töm jsDelivr
+
+# elitrobban.se/vader hämtar skripten från jsDelivr (@main), som annars kan visa den gamla
+# versionen i upp till 12 timmar efter en push. Första tömningen kan hinna före GitHub och ge
+# den gamla filen igen, därför jämförs innehållet och tömningen görs om tills det stämmer.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/main/resources/static/**'
+      - '.github/workflows/tom-jsdelivr.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tom-jsdelivr
+  cancel-in-progress: true
+
+jobs:
+  tom:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Töm och kontrollera varje skript
+        run: |
+          fel=0
+          for fil in src/main/resources/static/*.js; do
+            vag="gh/${GITHUB_REPOSITORY}@main/$fil"
+            klar=0
+            for forsok in 1 2 3 4 5 6; do
+              curl -fsS -m 30 -o /dev/null "https://purge.jsdelivr.net/$vag" || echo "Tömningen svarade inte, försök $forsok"
+              sleep 10
+              # --compressed: webbläsaren får den komprimerade kopian, och den sparas för sig
+              if curl -fsS -m 30 --compressed "https://cdn.jsdelivr.net/$vag" | cmp -s - "$fil"; then klar=1; break; fi
+              sleep 10
+            done
+            if [ "$klar" = 1 ]; then echo "OK $fil (försök $forsok)"; else echo "::error::jsDelivr visar fortfarande en gammal $fil"; fel=1; fi
+          done
+          exit $fel
