@@ -34,7 +34,7 @@
     // 00:00–00:00 är polarnatt och 00:00–24:00 midnattssol (OpenMeteoService)
     var polar = upp != null && upp === ned ? 'natt' : upp === 0 && ned === 1440 ? 'sol' : '';
     return { vader: v, polar: polar, natt: arNatt(polar, upp, ned, m),
-      text: { sol: 'Klart', halvklart: 'Halvklart', moln: 'Molnigt' }[v] || (beskrivet ? d.precipitationDescription : 'Nederbörd'),
+      text: { sol: 'Klart', halvklart: 'Halvklart', moln: 'Molnigt', dimma: 'Dimma' }[v] || (beskrivet ? d.precipitationDescription : 'Nederbörd'),
       mangd: Math.min(1, (/kraftig/.test(txt) ? .8 : /lätt|dugg/.test(txt) ? .35 : .5) + (d.precipitation || 0) / 6), upp: upp, ned: ned, nu: m };
   }
 
@@ -110,7 +110,7 @@
     trad(-1.45, -.95, 1); trad(1.6, -.75, .82); trad(.95, -1.5, 1.1);
     // Lyktan lyser när det är mörkt ute
     lagg(varld, new T.CylinderGeometry(.03, .045, 1.7, 8), mat('#39465c', { m: .5 }), -1.62, .85, .05);
-    lagg(varld, new T.SphereGeometry(.12, 14, 10), v.natt ? mat('#fff3c4', { e: '#ffdf8a', ei: 2.4 }) : mat('#e8eef7'), -1.62, 1.75, .05);
+    lagg(varld, new T.SphereGeometry(.12, 14, 10), v.natt || v.vader === 'dimma' ? mat('#fff3c4', { e: '#ffdf8a', ei: 2.4 }) : mat('#e8eef7'), -1.62, 1.75, .05);
     if (v.natt) { var lykta = new T.PointLight('#ffd68a', 9, 5); lykta.position.set(-1.5, 1.7, .4); varld.add(lykta); }
 
     // Färdmedlet står bakom figuren, planet flyger förbi
@@ -134,13 +134,25 @@
       r.addColorStop(0, farg); r.addColorStop(kraft, farg); r.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = r; x.fillRect(0, 0, 64, 64);
       return new T.CanvasTexture(c);
     }
+    /** En fransig dimbank: många mjuka fläckar, tätast i mitten. Fröet ger samma bank varje gång. */
+    function dimbank(fro) {
+      var c = document.createElement('canvas'); c.width = 256; c.height = 128;
+      var x = c.getContext('2d'), slump = function () { fro = (fro * 16807) % 2147483647; return fro / 2147483647; };
+      slump(); slump();
+      for (var i = 0; i < 46; i++) {
+        var u = slump() + slump() - 1, px = 128 + u * 92, py = 70 + (slump() + slump() - 1) * 30 * (1 - Math.abs(u) * .6), r = 14 + slump() * 24 * (1.15 - Math.abs(u)), g = x.createRadialGradient(px, py, 0, px, py, r);
+        g.addColorStop(0, 'rgba(255,255,255,.2)'); g.addColorStop(.5, 'rgba(255,255,255,.09)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+        x.fillStyle = g; x.fillRect(px - r, py - r, r * 2, r * 2);
+      }
+      return new T.CanvasTexture(c);
+    }
     if (v.vader === 'sol' || v.vader === 'halvklart') {
       var klot = new T.Group(); klot.position.set(1.35, 1.95, -2.4); s.add(klot);
       lagg(klot, new T.SphereGeometry(v.natt ? .3 : .38, 28, 20), v.natt ? mat('#f3f1e4', { e: '#cfd6ee', ei: .55 }) : mat('#ffd54f', { e: '#ffb300', ei: 1.5 }));
       var gl = new T.Sprite(new T.SpriteMaterial({ map: plupp(v.natt ? 'rgba(190,205,255,.35)' : 'rgba(255,214,110,.55)', .05), transparent: true, depthWrite: false })); gl.scale.setScalar(v.natt ? 1.7 : 2.6); klot.add(gl);
       if (!v.natt) { var str = new T.Group(); for (var i = 0; i < 10; i++) { var a = i / 10 * Math.PI * 2; lagg(str, new T.BoxGeometry(.2, .035, .035), mat('#ffe082', { e: '#ffca28', ei: 1 }), Math.cos(a) * .62, Math.sin(a) * .62, 0, 0, 0, a); } klot.add(str); rorliga.push(function (t) { str.rotation.z = t * .25; }); }
     }
-    var antal = { sol: 0, halvklart: 2, moln: 4, regn: 4, sno: 4, aska: 5, dimma: 2 }[v.vader],
+    var antal = { sol: 0, halvklart: 2, moln: 4, regn: 4, sno: 4, aska: 5, dimma: 0 }[v.vader],
         moln = mat(v.natt ? '#8c9abf' : v.vader === 'regn' ? '#a9b7cc' : v.vader === 'aska' ? '#6d7893' : '#ffffff', { r: 1 });
     [[-1.35, 1.85, -1.4, .85], [.35, 2.1, -1.7, 1], [1.7, 1.75, -1.1, .72], [-.45, 1.75, -.6, .66], [.95, 2, -.5, .64]].slice(0, antal).forEach(function (c, n) {
       var g = new T.Group();
@@ -173,11 +185,34 @@
       var blixt = new T.PointLight('#cfe0ff', 0, 14); blixt.position.set(0, 2.6, -.5); s.add(blixt);
       rorliga.push(function (t) { var p = t % 5.3; blixt.intensity = p < .08 || (p > .16 && p < .22) ? 34 : 0; });
     }
-    if (v.vader === 'dimma') for (var m = 0; m < 6; m++) (function (n) {
-      var sp = new T.Sprite(new T.SpriteMaterial({ map: plupp('rgba(225,234,246,.42)', .02), transparent: true, depthWrite: false }));
-      sp.scale.set(3.4, 1.1, 1); s.add(sp);
-      rorliga.push(function (t) { sp.position.set(Math.sin(t * .18 + n * 1.7) * 1.5, -.35 + n * .2, 1.1 - n * .38); });
-    })(m);
+    // ── Dimman (2027-01-01) ── scenen bleknar på djupet, tre lager dimbankar driver runt ön i vindens takt,
+    // solen eller månen är en blek skiva bakom dem och lyktan får en gloria
+    if (v.vader === 'dimma') {
+      var ton = v.natt ? '#5b6d96' : '#c6d3df';
+      s.fog = new T.Fog(ton, 8.5, v.natt ? 11.9 : 11.5);
+      var bank = [dimbank(3), dimbank(11), dimbank(23)], puff = function (karta, farg, kraft, b, h) {
+        var sp = new T.Sprite(new T.SpriteMaterial({ map: karta, color: farg, transparent: true, opacity: kraft, depthWrite: false, fog: false })); sp.scale.set(b, h, 1); return sp;
+      };
+      var skiva = puff(plupp(v.natt ? 'rgba(226,234,255,.9)' : 'rgba(255,246,220,.95)', .32), '#ffffff', v.natt ? .5 : .8, .95, .95), sken = puff(plupp(v.natt ? 'rgba(170,190,240,.32)' : 'rgba(255,236,190,.5)', .02), '#ffffff', 1, 3.6, 3.6);
+      skiva.position.set(1.25, 1.75, -2.9); sken.position.set(1.25, 1.75, -3); s.add(sken); s.add(skiva);
+      var gloria = puff(plupp('rgba(255,222,140,.6)', .03), '#ffffff', v.natt ? 1 : .75, 1.5, 1.5); gloria.position.set(-1.62, 1.75, .1); varld.add(gloria);
+      rorliga.push(function (t) { gloria.scale.setScalar(1.5 + Math.sin(t * .9) * .09); skiva.material.opacity = (v.natt ? .5 : .8) * (.8 + Math.sin(t * .23) * .2); });
+      // [antal, avstånd från mitten, höjd, bredd, tjocklek, täthet]: bakom träden, runt benen och framför ön
+      [[9, 2.3, .8, 3.6, 1.7, .8], [10, 1.6, .22, 2.6, .8, .7], [8, 2.5, -.2, 3.2, 1, .85]].forEach(function (l, n) {
+        for (var i = 0; i < l[0]; i++) (function (i) {
+          var fas = i / l[0] * Math.PI * 2 + n, sp = puff(bank[(i + n) % 3], v.natt ? '#a9b9df' : '#f4f8fc', 0, l[3] * (.85 + (i * 37 % 10) / 30), l[4] * (.85 + (i * 53 % 10) / 30)), hall = (.05 + Math.min(.12, vind * .012)) * (n === 1 ? -1 : 1);
+          if (i % 2) sp.scale.x *= -1;
+          s.add(sp);
+          rorliga.push(function (t) {
+            var a = fas + t * hall, x = Math.cos(a) * l[1] * 1.15, z = Math.sin(a) * l[1];
+            if (n === 0) z = -1.5 - Math.abs(z) * .5; if (n === 2) z = 1.1 + Math.abs(z) * .25;
+            sp.position.set(x, -1.02 + l[2] + Math.sin(t * .3 + fas * 2) * .07, z);
+            // Bankarna tonar in och ut i kanterna, så att ingen dyker upp från ingenstans
+            sp.material.opacity = l[5] * (.72 + Math.sin(t * .37 + i * 1.9) * .28) * Math.min(1, (l[1] * 1.3 - Math.abs(x)) / (l[1] * .55));
+          });
+        })(i);
+      });
+    }
 
     varld.position.y = -1.02; s.add(varld);
     var kam = new T.PerspectiveCamera(30, 1, .1, 40);
@@ -221,8 +256,9 @@
   /** Himlen just nu: det som faller, eller sol, måne och moln i uppehåll. */
   function himmelsikon(d, v) {
     var faller = d.precipitation > 0, klart = v.vader === 'sol' || v.vader === 'halvklart';
-    if (v.vader === 'dimma' && !faller) return '<g class="vkr-moln"><path transform="translate(3 -3) scale(.9)" d="' + MOLN + '" fill="#c3d0df"/></g><g fill="none" stroke="#e3ebf4" stroke-width="2.4" stroke-linecap="round">' +
-      ['M13 19h30', 'M19 24.500h30', 'M11 30h27'].map(function (p, i) { return '<path class="vkr-slinga" style="--i:' + i + '" d="' + p + '"/>'; }).join('') + '</g>';
+    if (v.vader === 'dimma' && !faller) return '<circle class="vkr-dimsol" cx="30" cy="12" r="' + (v.natt ? 6 : 7) + '" fill="' + (v.natt ? '#dfe6fb' : '#ffe9ad') + '"/><g fill="none" stroke-linecap="round">' +
+      [['M17 11.500h16', '#dbe6f1', 2.6], ['M12 17.500q5-2.600 10 0t10 0 10 0 6 0', '#eef4fa', 3], ['M17 24q5-2.600 10 0t10 0 10 0', '#cfdcea', 2.8], ['M10 30q5-2.400 10 0t10 0 9 0', '#b5c6d8', 2.4]].map(function (p, i) {
+        return '<path class="vkr-slinga' + (i % 2 ? ' mot' : '') + '" style="--i:' + i + '" d="' + p[0] + '" stroke="' + p[1] + '" stroke-width="' + p[2] + '"/>'; }).join('') + '</g>';
     if (faller) return (v.vader === 'aska' ? '<path class="vkr-blixt" d="M32 17l-6 8.500h4.500L28 33l8.500-10H32l3-6z" fill="#ffd54f"/>' : '') + '<g class="vkr-moln"><path d="' + MOLN + '" fill="#b3c6e0"/></g>' + (v.vader === 'sno' ?
       '<g fill="#fff">' + [22, 28, 34, 39].map(function (x, i) { return '<circle class="vkr-flinga" style="--i:' + i + '" cx="' + x + '" cy="22" r="1.700"/>'; }).join('') + '</g>' :
       '<g stroke="#64b5f6" stroke-width="2.2" stroke-linecap="round">' + [22, 28, 34, 39].map(function (x, i) { return '<path class="vkr-droppe" style="--i:' + i + '" d="M' + x + ' 21l-1.300 4"/>'; }).join('') + '</g>');
@@ -280,7 +316,7 @@
    */
   function tacke(w, i, n, vind) {
     if (!w || w === 'sol' || w === 'halvklart') return '';
-    return '<span class="vkr-tacke" style="--sida:' + -i * 100 + '%;--bredd:' + n * 100 + '%;--fart:' + Math.max(7, 26 - vind * 1.6).toFixed(0) + 's"><i class="vkr-genom"></i><i class="vkr-bank bak"></i><i class="vkr-bank"></i></span>';
+    return '<span class="vkr-tacke" style="--sida:' + -i * 100 + '%;--bredd:' + n * 100 + '%;--fart:' + Math.max(7, 26 - vind * 1.6).toFixed(0) + 's"><i class="vkr-genom"></i><i class="vkr-bank bak"></i><i class="vkr-bank"></i>' + (w === 'dimma' ? '<i class="vkr-dis bak"></i><i class="vkr-dis"></i>' : '') + '</span>';
   }
   var OVAN = 66;                                                              // klockslag + ikon ovanför kurvan, samma i stil()
   function timmar(lista, v) {
@@ -436,16 +472,26 @@
 
   function stil() {
     var molnbank = 'url("data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 66" preserveAspectRatio="none"><linearGradient id="g" x2="0" y2="1"><stop offset=".25" stop-color="#dfe9fb"/><stop offset="1" stop-color="#dfe9fb" stop-opacity="0"/></linearGradient><path fill="url(#g)" d="M0 66V40c10-10 24-12 34-5 6-17 30-22 42-8 10-7 24-4 29 7 12-7 24-3 29 6 6-15 28-19 39-6 9-7 22-5 27 4 12-7 28-6 40 2v26z"/></svg>') + '")';
+    // Dimbanken upprepas utan skarv: varje fläck som når över kanten ritas också på andra sidan
+    var flackar = [[10, 48, 46, 20], [70, 36, 52, 17], [128, 54, 60, 19], [190, 38, 50, 16], [236, 56, 44, 18], [40, 66, 70, 16], [160, 70, 80, 16]].map(function (p) {
+      return [-260, 0, 260].map(function (d) { return '<ellipse cx="' + (p[0] + d) + '" cy="' + p[1] + '" rx="' + p[2] + '" ry="' + p[3] + '"/>'; }).join(''); }).join('');
+    var dis = 'url("data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="260" height="90" viewBox="0 0 260 90" preserveAspectRatio="none"><radialGradient id="g"><stop stop-color="#f2f7fc" stop-opacity=".62"/><stop offset=".55" stop-color="#e6eef7" stop-opacity=".26"/><stop offset="1" stop-color="#e6eef7" stop-opacity="0"/></radialGradient><g fill="url(#g)">' + flackar + '</g></svg>') + '")';
     var s = document.createElement('style');
     s.textContent =
       '.vkr-pa .vk-now,.vkr-pa [id$="-daily-label"],.vkr-pa [id$="-daily-strip"]{display:none!important;}' +
       '.vkr-hjalte{position:relative;height:310px;border-radius:20px;overflow:hidden;color:#fff;border:1px solid rgba(255,255,255,.18);box-shadow:0 18px 40px rgba(4,12,28,.42);background:linear-gradient(180deg,#3d8fd9 0%,#7fc0ee 62%,#cfe8f7 100%);}' +
-      '.vkr-hjalte[data-v=moln],.vkr-hjalte[data-v=dimma]{background:linear-gradient(180deg,#4d6b8d 0%,#7f9ab6 65%,#b3c4d4 100%);}' +
+      '.vkr-hjalte[data-v=moln]{background:linear-gradient(180deg,#4d6b8d 0%,#7f9ab6 65%,#b3c4d4 100%);}' +
+      '.vkr-hjalte[data-v=dimma]{background:radial-gradient(48% 62% at 76% 30%,rgba(255,240,205,.5),transparent),linear-gradient(180deg,#5d7690 0%,#8399ae 52%,#a9bac9 100%);}' +
+      // Två dimbankar driver åt var sitt håll, en bakom ön och en framför
+      '.vkr-hjalte[data-v=dimma]::before,.vkr-hjalte[data-v=dimma]::after{content:"";position:absolute;left:0;right:-520px;pointer-events:none;background:' + dis + ' repeat-x 0 100%/520px 100%;animation:vkr-dis 46s linear infinite;}' +
+      '.vkr-hjalte[data-v=dimma]::before{top:70px;height:190px;opacity:.55;}.vkr-hjalte[data-v=dimma]::after{z-index:1;bottom:-30px;height:120px;opacity:.85;animation-duration:31s;animation-direction:reverse;}@keyframes vkr-dis{from{transform:translateX(-520px);}to{transform:translateX(0);}}' +
+      '.vkr-hjalte[data-v=dimma][data-natt]::before,.vkr-hjalte[data-v=dimma][data-natt]::after{opacity:.26;}' +
       '.vkr-hjalte[data-v=regn]{background:linear-gradient(180deg,#27405f 0%,#4a6a8d 65%,#7590ac 100%);}' +
       '.vkr-hjalte[data-v=aska]{background:linear-gradient(180deg,#1a2238 0%,#37456a 65%,#5a6a90 100%);}' +
       '.vkr-hjalte[data-v=sno]{background:linear-gradient(180deg,#5f7fa6 0%,#9db8d4 65%,#dfeaf5 100%);}' +
       '.vkr-hjalte[data-natt]{background:radial-gradient(1.5px 1.5px at 14% 20%,#fff,transparent),radial-gradient(1.5px 1.5px at 38% 9%,#dfe8ff,transparent),radial-gradient(1.5px 1.5px at 56% 24%,#fff,transparent),radial-gradient(1.5px 1.5px at 73% 8%,#fff,transparent),radial-gradient(1.5px 1.5px at 91% 27%,#dfe8ff,transparent),linear-gradient(180deg,#0a1330 0%,#1b2c5c 62%,#34497f 100%);}' +
-      '.vkr-hjalte[data-natt][data-v=moln],.vkr-hjalte[data-natt][data-v=regn],.vkr-hjalte[data-natt][data-v=aska],.vkr-hjalte[data-natt][data-v=dimma],.vkr-hjalte[data-natt][data-v=sno]{background:linear-gradient(180deg,#0e1730 0%,#22335a 62%,#3b4f78 100%);}' +
+      '.vkr-hjalte[data-natt][data-v=moln],.vkr-hjalte[data-natt][data-v=regn],.vkr-hjalte[data-natt][data-v=aska],.vkr-hjalte[data-natt][data-v=sno]{background:linear-gradient(180deg,#0e1730 0%,#22335a 62%,#3b4f78 100%);}' +
+      '.vkr-hjalte[data-natt][data-v=dimma]{background:radial-gradient(46% 60% at 76% 30%,rgba(176,196,246,.3),transparent),linear-gradient(180deg,#141f3d 0%,#2c3d63 60%,#4b5e86 100%);}' +
       '.vkr-yta{position:absolute;inset:0;}.vkr-hjalte .vkf-duk{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .7s;z-index:1;}.vkr-tand .vkf-duk{opacity:1;}' +
       '.vkr-matare{position:absolute;left:20px;top:18px;z-index:2;display:flex;flex-direction:column;text-shadow:0 2px 12px rgba(6,18,40,.55);pointer-events:none;}' +
       '.vkr-nu{font-size:12.5px;font-weight:700;opacity:.92;}.vkr-grad{font-size:82px;line-height:.98;font-weight:800;letter-spacing:-4px;color:#fff;}.vkr-grad i{font-style:normal;font-weight:400;letter-spacing:0;}' +
@@ -492,14 +538,17 @@
       // Timmarna: en himmel per timme, med kurvan dragen tvärs över
       '.vkr-timmar{position:relative;overflow:hidden;display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));margin:0 -6px;}' +
       '.vkr-timme{position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:center;margin:0 2px;padding:8px 0 9px;border-radius:13px;background:linear-gradient(180deg,#2a72b8,#1a4478);box-shadow:inset 0 0 0 1px rgba(170,210,255,.16);animation:vkr-in .5s cubic-bezier(.2,.9,.3,1.1) backwards;animation-delay:calc(var(--i)*80ms);}' +
-      '.vkr-timme[data-v=moln]{background:linear-gradient(180deg,#3f6396 0%,#4a5488 60%,#6a5480 100%);}.vkr-timme[data-v=dimma]{background:linear-gradient(180deg,#4b6480,#4a5a72);}.vkr-timme[data-v=regn]{background:linear-gradient(180deg,#2a5583,#173f66 60%,#12586e 100%);}.vkr-timme[data-v=sno]{background:linear-gradient(180deg,#4f6c90,#2f4a6c);}.vkr-timme[data-v=aska]{background:linear-gradient(180deg,#2b3150,#1a2038);}' +
+      '.vkr-timme[data-v=moln]{background:linear-gradient(180deg,#3f6396 0%,#4a5488 60%,#6a5480 100%);}.vkr-timme[data-v=dimma]{background:linear-gradient(180deg,#4a6684 0%,#5b7189 55%,#6d7f93 100%);}.vkr-timme[data-v=regn]{background:linear-gradient(180deg,#2a5583,#173f66 60%,#12586e 100%);}.vkr-timme[data-v=sno]{background:linear-gradient(180deg,#4f6c90,#2f4a6c);}.vkr-timme[data-v=aska]{background:linear-gradient(180deg,#2b3150,#1a2038);}' +
       '.vkr-timme[data-natt]{background:linear-gradient(180deg,#0b1434,#1f3164);}.vkr-timme[data-natt]:not([data-v=sol]):not([data-v=halvklart]){background:linear-gradient(180deg,#141d48 0%,#2f2f6c 58%,#5c3f73 100%);}.vkr-timme[data-natt][data-v=regn]{background:linear-gradient(180deg,#0f1c42 0%,#173a66 60%,#155468 100%);}' +
+      '.vkr-timme[data-natt][data-v=dimma]:not([data-v=sol]){background:linear-gradient(180deg,#17224a 0%,#2c3c66 58%,#465a80 100%);}' +
       '.vkr-timme[data-skymning]{background:linear-gradient(180deg,#2b2f66 0%,#7a4169 58%,#a3523f 100%);}' +
       '.vkr-timme>*{position:relative;}.vkr-om{height:18px;font-size:12px;line-height:18px;font-weight:600;color:#dcecfc;}.vkr-ikon{font-size:22px;line-height:1.25;}.vkr-timme .vkr-ikon{height:40px;line-height:40px;}.vkr-ikon svg{display:block;overflow:visible;}.vkr-timme .vkr-ikon svg{width:62px;max-width:100%;height:40px;}' +
       '.vkr-timme .vkr-moln{animation-duration:var(--m);}' +
       '.vkr-tacke{position:absolute;inset:0;overflow:hidden;border-radius:inherit;}.vkr-timme .vkr-tacke,.vkr-dagvader{position:absolute;}.vkr-tacke i{position:absolute;left:var(--sida);width:var(--bredd);}' +
       '.vkr-bank{top:16px;height:66px;margin-right:-240px;padding-right:240px;opacity:.3;background:' + molnbank + ' repeat-x 0 0/240px 66px;animation:vkr-driv var(--fart) linear infinite;}.vkr-bank.bak{top:0;opacity:.16;background-size:240px 50px;background-position:90px 0;animation-duration:calc(var(--fart)*1.9);}@keyframes vkr-driv{from{transform:translateX(-240px);}to{transform:translateX(0);}}' +
       '.vkr-genom{top:-14px;height:120px;animation:vkr-genom 13s ease-in-out infinite alternate;}.vkr-genom::before{content:"";position:absolute;left:-60px;top:0;width:120px;height:120px;border-radius:50%;background:radial-gradient(circle,rgba(255,226,140,.95) 0,rgba(255,196,90,.42) 32%,transparent 70%);}[data-natt] .vkr-genom::before{background:radial-gradient(circle,rgba(226,236,255,.9) 0,rgba(150,170,255,.4) 32%,transparent 70%);}@keyframes vkr-genom{from{transform:translateX(4%);}to{transform:translateX(96%);}}' +
+      '.vkr-dis{bottom:-14px;height:86px;margin-right:-260px;padding-right:260px;opacity:.5;background:' + dis + ' repeat-x 0 0/260px 86px;animation:vkr-driv2 calc(var(--fart)*1.25) linear infinite;}.vkr-dis.bak{bottom:34px;opacity:.34;animation-duration:calc(var(--fart)*2);animation-direction:reverse;}@keyframes vkr-driv2{from{transform:translateX(-260px);}to{transform:translateX(0);}}' +
+      '[data-natt] .vkr-dis{opacity:.26;}.vkr-dagvader .vkr-dis{bottom:-34px;}.vkr-dagvader .vkr-dis.bak{bottom:-16px;}' +
       '[data-v=regn] .vkr-genom,[data-v=aska] .vkr-genom,[data-v=sno] .vkr-genom{opacity:.4;}' +
       '.vkr-falt{width:100%;height:74px;}.vkr-falt b{position:absolute;left:0;right:0;text-align:center;font-size:15px;line-height:18px;text-indent:.25em;text-shadow:0 1px 4px rgba(4,12,28,.7);}' +
       '.vkr-kurva{position:absolute;left:0;top:66px;width:100%;height:74px;pointer-events:none;filter:drop-shadow(0 2px 4px rgba(4,12,28,.45));animation:vkr-dra 1.5s .35s cubic-bezier(.5,0,.3,1) backwards;}@keyframes vkr-dra{from{clip-path:inset(-10px 100% -10px 0);}to{clip-path:inset(-10px 0 -10px 0);}}' +
@@ -510,7 +559,7 @@
       '@keyframes vkr-fall{0%{transform:translateY(0);opacity:0;}15%,80%{opacity:.7;}100%{transform:translateY(225px);opacity:0;}}@keyframes vkr-snoa{0%{transform:translate(0,0);opacity:0;}15%{opacity:.75;}50%{transform:translate(7px,112px);}80%{opacity:.75;}100%{transform:translate(0,225px);opacity:0;}}' +
       '.vkr-timme .vkr-sken{position:absolute;inset:0;opacity:0;background:radial-gradient(90% 60% at 50% 20%,rgba(214,224,255,.75),transparent);animation:vkr-aska 5.3s linear infinite;animation-delay:calc(var(--i)*-1.3s);}' +
       '.vkr-blixt{animation:vkr-blixt 5.3s linear infinite;animation-delay:calc(var(--i,0)*-1.3s);}@keyframes vkr-aska{0%,3%,8%,100%{opacity:0;}1%{opacity:.8;}5%{opacity:.5;}}@keyframes vkr-blixt{0%,8%{opacity:1;}16%,96%{opacity:.6;}}' +
-      '.vkr-slinga{animation:vkr-slinga 5s ease-in-out infinite;animation-delay:calc(var(--i)*-1.7s);}@keyframes vkr-slinga{0%,100%{transform:translateX(-4px);}50%{transform:translateX(5px);opacity:.55;}}' +
+      '.vkr-slinga{animation:vkr-slinga 5s ease-in-out infinite;animation-delay:calc(var(--i)*-1.7s);}@keyframes vkr-slinga{0%,100%{transform:translateX(-4px);}50%{transform:translateX(5px);opacity:.55;}}.vkr-slinga.mot{animation-direction:reverse;}.vkr-dimsol{opacity:.85;filter:drop-shadow(0 0 5px rgba(255,236,180,.7));animation:vkr-dimsol 6s ease-in-out infinite;}@keyframes vkr-dimsol{50%{opacity:.5;}}' +
       '.vkr-pr{display:flex;align-items:center;gap:3px;margin-top:5px;font-size:12px;font-weight:600;white-space:nowrap;color:#e2f1ff;}.vkr-pr svg{width:11px;height:13px;}.vkr-pr.torr{font-weight:400;color:#d0e2f4;}.vkr-blas{margin-top:2px;font-size:11.5px;white-space:nowrap;color:#d0e2f4;}' +
       // Veckan
       '.vkr-dagvader{left:0;top:0;bottom:0;width:190px;max-width:55%;overflow:hidden;border-radius:12px;-webkit-mask:linear-gradient(90deg,#000 45%,transparent);mask:linear-gradient(90deg,#000 45%,transparent);pointer-events:none;}.vkr-dag>*:not(.vkr-dagvader){position:relative;}.vkr-dagvader .vkr-tacke{border-radius:0;}.vkr-dagvader .vkr-genom{top:-42px;opacity:.65;animation-name:vkr-daggenom;animation-delay:calc(var(--i)*-3.7s);}@keyframes vkr-daggenom{from{transform:translateX(56%);}to{transform:translateX(98%);}}.vkr-dag>b{text-shadow:0 1px 3px rgba(4,12,28,.75);}.vkr-dagvader .vkr-bank{top:-8px;animation-delay:calc(var(--i)*-5s);}' +
@@ -549,7 +598,7 @@
       '.vkr-app [id$="-city-input"]{min-width:0;min-height:48px;box-sizing:border-box;border-radius:13px!important;border:1px solid rgba(125,190,255,.45)!important;background:rgba(6,16,32,.65)!important;font-size:16px!important;}.vkr-app [id$="-city-input"]:focus{border-color:#ffca28!important;box-shadow:0 0 0 3px rgba(255,202,40,.25);}' +
       '.vkr-app [id$="-no-gps"] button{min-height:48px;border-radius:13px!important;font-weight:800!important;color:#2b1a00!important;background:linear-gradient(180deg,#ffe27a,#ffa726)!important;border:0!important;box-shadow:0 3px 0 #a86400;}.vkr-app [id$="-no-gps"] button[onclick*="_start"]{width:100%;color:#e3f2fd!important;background:rgba(255,255,255,.08)!important;border:1px solid rgba(125,190,255,.45)!important;box-shadow:none;}.vkr-app [id$="-city-input"]::placeholder{color:#a9c4e0;}.vkr-app [id$="-city-error"]{color:#ffb4ab!important;}' +
       '.vkr-app [id$="-error"]:not([id$="-city-error"]){border-radius:16px!important;border:1px solid rgba(239,83,80,.55)!important;}' +
-      '@media(prefers-reduced-motion:reduce){.vkr-chips svg{animation:none!important;}.vkr-rad.vk-outfit::after{display:none;}.vkr-app *,.vkr-app *::after{animation:none!important;transition:none!important;}.vkr *,.vkr-efter *,.vkr-efter *::after,.vkr-chips span{animation:none!important;transition:none!important;}}';
+      '@media(prefers-reduced-motion:reduce){.vkr-chips svg{animation:none!important;}.vkr-rad.vk-outfit::after{display:none;}.vkr-app *,.vkr-app *::after{animation:none!important;transition:none!important;}.vkr *,.vkr *::before,.vkr *::after,.vkr-efter *,.vkr-efter *::before,.vkr-efter *::after,.vkr-chips span{animation:none!important;transition:none!important;}}';
     document.head.appendChild(s);
   }
 
